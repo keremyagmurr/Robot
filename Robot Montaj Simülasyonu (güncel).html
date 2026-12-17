@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Robot Montaj Simülasyonu</title>
+<meta name="claude:search" content="Çizgi izleyen bir depo kuryesi robotunun 50 adımlık 3B montaj simülasyonu. Kişi adımlar arasında ileri geri gezinir; lehimleme, vidalama, bantlama ve breadboard kablo bağlantıları döndürülebilir bir tezgâh sahnesinde canlandırılır, yandaki panelde talimat, uyarı ve kontrol maddeleri yer alır. Atölye kılavuzu görünümünde montaj kitapçığı, kurulum rehberi ve kablolama şeması.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: atölye kılavuzu; sakin, emir kipinde, her madde tek iş.
+   IDEA: kesim matının yanında açık duran bir montaj kitapçığı.
+   PICTURE: canlı 3B tezgâh; parçalar yerine uçar, havya lehimler, tornavida vidalar, kablolar çizilir.
+   COLOUR: kâğıt #f5f3ee, mürekkep #16181b, lehim turuncusu #e2671f, kesim matı yeşili #2f4f47; gece #121416.
+   TYPE: IBM Plex Sans; pin ve sütun adları IBM Plex Mono. LAYOUT: genişte sahne solda, panel sağda; telefonda sahne üstte sabit, panel altında. */
+:root{--bg:#f5f3ee;--ink:#16181b;--mut:#5c6067;--line:#dcd7cc;--card:#fffdf8;--acc:#e2671f;--acc-ink:#ffffff;--stage:#e4e6e8;--table:#d9d4c9;--sheet:#f3f0e8;--warn:#fdf0e5;--warn-b:#eeb48a;--ok:#eaf3ee;--ok-b:#9cc5ad;--code:#1c1f23;--code-ink:#e8e6df;color-scheme:light}
+:root[data-theme=dark]{--bg:#121416;--ink:#ecebe6;--mut:#a3a7ad;--line:#2c3035;--card:#1a1d20;--acc:#f07a33;--acc-ink:#121416;--stage:#1b1e22;--table:#2a2d31;--sheet:#34383d;--warn:#2b1f17;--warn-b:#7a4524;--ok:#16231c;--ok-b:#355f46;--code:#0d0f11;--code-ink:#e8e6df;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121416;--ink:#ecebe6;--mut:#a3a7ad;--line:#2c3035;--card:#1a1d20;--acc:#f07a33;--acc-ink:#121416;--stage:#1b1e22;--table:#2a2d31;--sheet:#34383d;--warn:#2b1f17;--warn-b:#7a4524;--ok:#16231c;--ok-b:#355f46;--code:#0d0f11;--code-ink:#e8e6df;color-scheme:dark}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.9em;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:0 .3em;overflow-wrap:anywhere}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) min(420px,42vw);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100svh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px 20px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--bg)}
+header h1{margin:0;font-size:21px;line-height:1.1;font-weight:600;white-space:nowrap}
+header p{margin:3px 0 0;font-size:13px;color:var(--mut);white-space:nowrap}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-left:auto;padding:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:5px 13px 5px 6px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:14px;cursor:pointer}
+.chip span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line);font:600 12px/1 "IBM Plex Mono",monospace}
+.chip[aria-current=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chip[aria-current=true] span{background:var(--acc);color:var(--acc-ink)}
+</style>
+<header id="top">
+  <div><h1>Robot montaj simülasyonu</h1><p>Depo Kuryesi · tek plakalı şasi · şematik model · düzeltilmiş sürüm</p></div>
+  <nav class="chips" id="chips" aria-label="Aşamalar"></nav>
+</header>
+
+<style>
+#stage{position:relative;overflow:hidden;background:var(--stage);touch-action:none;min-height:300px}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#cv:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none}
+#lead{position:absolute;left:0;top:0}
+.lb{position:absolute;left:0;top:0;padding:3px 8px;border-radius:6px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:500 13px/1.25 "IBM Plex Sans",system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.lb.note{background:var(--ink);color:var(--bg);border-color:var(--ink);font:600 13px/1.25 "IBM Plex Mono",ui-monospace,monospace}
+#hud{position:absolute;left:10px;right:10px;bottom:12px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;pointer-events:none}
+#tapbox{display:flex;align-items:center;gap:6px;max-width:74%;flex-wrap:wrap}
+#tap{margin:0;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:13px;line-height:1.3}
+#zoom{pointer-events:auto;min-height:36px;padding:4px 12px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;cursor:pointer}
+#badge{flex:none;padding:5px 10px;border-radius:999px;font:600 13px/1.2 "IBM Plex Mono",ui-monospace,monospace;background:var(--card);border:1px solid var(--line)}
+#badge.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+#prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+#fallback{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;color:var(--mut)}
+#fallback p{margin:0;max-width:46ch}
+#fallback button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:600 14px/1.2 "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+#fallback[hidden]{display:none}
+.nogl #hud{display:none}
+</style>
+<section id="stage" aria-label="3B montaj sahnesi; sürükleyerek döndürün">
+  <canvas id="cv"></canvas>
+  <div id="labels"></div>
+  <div id="fallback"><p>3D model yükleniyor…</p></div>
+  <div id="hud"><div id="tapbox"><p id="tap">Bir parçaya dokunun: adı burada yazar.</p><button id="zoom" type="button" hidden>Yakınlaş</button></div><span id="badge" hidden></span></div>
+  <i id="prog"></i>
+</section>
+
+<style>
+#panel{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg);overflow:hidden}
+.scroll{flex:1;overflow-y:auto;padding:18px 22px 8px}
+.meta{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:4px;transition:width .3s}
+#ttl{margin:0 0 12px;font-size:27px;line-height:1.15;font-weight:600;text-wrap:balance}
+#body{margin:0 0 14px;padding-left:1.35em}
+#body li{margin:0 0 9px;padding-left:2px}
+#body li::marker{color:var(--acc);font-weight:600}
+.box{margin:0 0 12px;padding:10px 12px;border-radius:10px;border:1px solid;font-size:15px;line-height:1.5}
+.box b{display:block;font-size:13px;margin-bottom:2px}
+.warn{background:var(--warn);border-color:var(--warn-b)}
+.ok{background:var(--ok);border-color:var(--ok-b)}
+.map{width:100%;border-collapse:collapse;margin:0 0 14px}
+.map th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
+.map td{padding:6px;border-bottom:1px solid var(--line);font:500 13.5px/1.4 "IBM Plex Mono",ui-monospace,monospace}
+.code{margin:0 0 14px;border-radius:10px;overflow:hidden;background:var(--code);color:var(--code-ink)}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 12px;font-size:13px}
+.copy{min-height:36px;padding:4px 12px;border:1px solid rgba(255,255,255,.28);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.code pre{margin:0;padding:8px 12px 12px;overflow-x:auto;font:13px/1.5 "IBM Plex Mono",ui-monospace,monospace}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px;font-size:13px}
+.parts span{width:100%;color:var(--mut)}
+.parts i{font-style:normal;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.tools button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-size:14px}
+.tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--bg)}
+.nav button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;cursor:pointer}
+#next{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.nav button:disabled{opacity:.4;cursor:default}
+#pos{font:500 14px "IBM Plex Mono",ui-monospace,monospace;color:var(--mut);text-align:center;white-space:nowrap}
+@media (max-width:760px){
+  .app{display:block;height:auto}
+  header{flex-wrap:wrap;padding:10px 14px}
+  header h1{font-size:19px}
+  .chips{margin-left:0;width:100%}
+  #stage{position:sticky;top:0;z-index:3;height:44vh;height:44svh;min-height:250px}
+  #panel{border-left:0;overflow:visible}
+  .scroll{overflow:visible;padding:16px 16px 8px}
+  #ttl{font-size:23px}
+  .nav{position:sticky;bottom:0;z-index:4;padding:8px 12px}
+}
+</style>
+<aside id="panel">
+  <div class="scroll" id="pscroll">
+    <p class="meta" id="meta">Aşama 0 · Parçalar · Adım 0.1</p>
+    <div class="bar"><i id="barf" style="width:2%"></i></div>
+    <h2 id="ttl" aria-live="polite">Masadaki parçalar</h2>
+    <ol id="body">
+      <li>Sahnede faturadaki bütün parçalar masaya dizilmiş halde. Kendi masanızı da böyle dizin: büyük parçalar arkada, vida ve somunlar bir kapta.</li>
+      <li>Sahneyi sürükleyerek döndürün, iki parmakla ya da fare tekerleğiyle yakınlaştırın. Bir parçaya dokunursanız adı sahnenin altında yazar.</li>
+      <li><code>İleri</code> her adımın animasyonunu baştan oynatır, <code>Geri</code> önceki adıma döner. Klavyede ← ve → tuşları da çalışır.</li>
+    </ol>
+    <div id="extra"></div>
+    <div class="box warn" id="warn"><b>Dikkat</b> Model şematiktir; boyutlar temsilidir. Pin adları, breadboard sütun ve sıraları ve bağlantılar ise gerçek bağlantılarla aynıdır.</div>
+    <div class="box ok" id="chk"><b>Kontrol</b> Faturada olmayan ama gerekenler: microSD kart (en az 32 GB), Pi için powerbank, havya ve lehim teli, yan keski, multimetre. 4’lü AA pil yuvası ve 2 enkoder diski şasi kitinden çıkar; 3’lü pil yuvası bu düzende kullanılmaz.</div>
+    <div class="parts" id="parts"></div>
+    <div class="tools"><button id="replay" type="button">Tekrar oynat</button><button id="resetv" type="button">Görünümü sıfırla</button><button id="under" type="button">Alttan bak</button><button id="alllab" type="button" aria-pressed="false">Tüm etiketler</button></div>
+  </div>
+  <nav class="nav" aria-label="Adımlar"><button id="prev" type="button" disabled>← Geri</button><span id="pos">1 / 51</span><button id="next" type="button">İleri →</button></nav>
+</aside>
+</div>
+<script>
+{
+'use strict';
+/* ================= ADIM VERİLERİ ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rich = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+
+const STAGES = ['Parçalar', 'Lehim', 'Şasi', 'Sensörler', 'Kartlar', 'Güç', 'Motorlar', 'Sinyaller', 'Pi ve açılış'];
+
+const CODE_MOTOR = `from machine import Pin, PWM
+import time
+Pin(11, Pin.OUT).value(1)                             # STBY = 1: sürücü açık
+Pin(10, Pin.OUT).value(1); Pin(9, Pin.OUT).value(0)   # A ileri (AIN1=1, AIN2=0)
+Pin(12, Pin.OUT).value(1); Pin(13, Pin.OUT).value(0)  # B ileri (BIN1=1, BIN2=0)
+a, b = PWM(Pin(8)), PWM(Pin(14))                      # PWMA, PWMB
+for m in (a, b):
+    m.freq(1000)
+    m.duty_u16(30000)                                 # yaklaşık %45 hız
+time.sleep(2)
+for m in (a, b):
+    m.duty_u16(0)
+Pin(11, Pin.OUT).value(0)                             # STBY = 0: sürücü kapalı`;
+
+const CODE_SENS = `from machine import Pin, I2C
+import time
+bz = Pin(22, Pin.OUT, value=1)                        # 1 = sessiz: bu modül 0'da öter
+bz.value(0); time.sleep(0.15); bz.value(1)            # kısa bip
+i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=100000)
+print('I2C:', [hex(a) for a in i2c.scan()])           # beklenen: 0x29 0x68 0x77
+cizgi = [Pin(n, Pin.IN) for n in (16, 17, 18, 19, 20, 21)]   # S1..S6
+enk = [Pin(2, Pin.IN), Pin(3, Pin.IN)]                       # sol, sağ D0
+for _ in range(100):
+    print('S1-S6:', [p.value() for p in cizgi], 'enkoder:', [e.value() for e in enk])
+    time.sleep(0.2)`;
+
+const STEPS = [
+  /* ---------- AŞAMA 0 ---------- */
+  { id: '0.1', t: 'Masadaki parçalar', cam: 'TABLE',
+    b: ['Sahnede faturadaki bütün parçalar masaya dizilmiş halde. Kendi masanızı da böyle dizin: büyük parçalar arkada, vida ve somunlar bir kapta.',
+      'Sahneyi sürükleyerek döndürün, iki parmakla ya da fare tekerleğiyle yakınlaştırın. Yukarı doğru sürüklerseniz kamera masanın altına iner ve robota alttan bakarsınız; `Alttan bak` düğmesi bunu tek dokunuşla yapar. Bir parçaya dokunursanız adı sahnenin altında yazar.',
+      '`İleri` her adımın animasyonunu baştan oynatır, `Geri` önceki adıma döner. Klavyede ← ve → tuşları da çalışır.'],
+    k: 'Faturada olmayan ama gerekenler: microSD kart (en az 32 GB), Pi için powerbank, havya ve lehim teli, yan keski, multimetre. 4’lü AA pil yuvası ve 2 enkoder diski şasi kitinden çıkar; 3’lü pil yuvası bu düzende kullanılmaz.',
+    w: 'Model şematiktir; boyutlar temsilidir. Pin adları, breadboard sütun ve sıraları ve bağlantılar ise gerçek bağlantılarla aynıdır.',
+    p: ['Pico WH', 'Pi Zero 2 W', 'TB6612FNG', 'GY-87', 'GY-53 (VL53L0X)', 'KY-033 ×6', 'Hız sensörü ×2', 'Buzzer', 'REX 2WD şasi (tek plaka)', '4×AA pil yuvası (şasi kiti)', '1N4007', '100 nF ×2', 'Breadboard ×2', 'Jumper M-M ve F-M', 'Aralayıcılar', 'Vida ve somun', 'Kablo bağı', 'İzole bant'],
+    lab: ['LP', 'BKT0', 'ML', 'WL', 'CAS', 'BAT', 'PB', 'PI', 'PICO', 'BB', 'MBB', 'gy87T', 'tbT', 'gy53T', 'BUZ', 'KY0', 'ENCL', 'DIO'] },
+
+  /* ---------- AŞAMA 1: LEHİM ---------- */
+  { id: '1.1', t: 'Kablo uçlarını hazırla', cam: 'B_JUMP',
+    b: ['Erkek-erkek (M-M) jumper destesinden 3 kırmızı, 3 siyah kablo ayırın: 2 kırmızı ve 2 siyahı motorlara, 1 kırmızı ve 1 siyahı pil yuvasına.',
+      'Her kablonun yalnızca bir ucundaki pini yan keskiyle kesin. Öbür uçtaki pin breadboard’a girecek.',
+      'Kesik uçtan 5 mm izolasyonu sıyırın, ince telleri parmaklarınızla burup tek demet yapın.',
+      'Havyayı ısıtın (≈ 330 °C). Kabloyu bantla masaya sabitleyin ve açık ucuna az lehim vererek kalaylayın.'],
+    w: 'Havyanın ucu 300 °C’nin üstündedir: kabloyu elinizle değil bantla tutun, havyayı her zaman standına bırakın.',
+    k: 'Kalaylı uç gümüş renkli, düz ve sert olmalı; uçta top gibi lehim birikmemeli.',
+    p: ['Jumper M-M ×6', 'Yan keski', 'Havya ve lehim'], lab: ['JDEMO'] },
+
+  { id: '1.2', t: 'Kondansatörü tablara geçir', cam: 'B_MOT',
+    b: ['İki motoru, uçlarındaki metal tablar size bakacak şekilde tezgâha koyun.',
+      '100 nF seramik kondansatörü bulun (üzerinde `104` yazar). Kutbu yoktur, yönü önemsiz.',
+      'İki bacağını iki tabın deliğinden geçirin ve hafifçe bükün ki düşmesin.'],
+    k: 'Kondansatör motor fırçalarının ürettiği elektrik gürültüsünü bastırır; Pico’nun kendiliğinden yeniden başlamasını ve sensörlerin saçmalamasını önler.',
+    p: ['Motor ×2', '100 nF ×2'], lab: ['ML', 'MR', 'capL', 'capR'] },
+
+  { id: '1.3', t: 'Kabloları tablara lehimle', cam: 'B_MOT',
+    b: ['Kırmızı kabloyu, motorun arka kapağındaki kırmızı işaretin yanındaki taba; siyahı öbür taba takın. İşaret yoksa fark etmez, yön 6.3’te test edilir.',
+      'Kalaylı ucu tab deliğinden geçirip bükün; kondansatör bacağıyla birlikte tek lehimde birleştirin.',
+      'Havya ucunu birleşime 2–3 saniye dayayın, lehim telini havyaya değil birleşim noktasına verin.'],
+    w: 'Tabları ileri geri bükmeyin, kolayca kopar. İki tab arasında lehim köprüsü kalmamalı.',
+    k: 'Kabloyu hafifçe çekin: oynamamalı. Lehim parlak ve düzgün olmalı.',
+    p: ['Motor ×2', 'Hazır kablolar ×4', 'Havya'], lab: ['ML', 'MR'] },
+
+  { id: '1.4', t: 'Kablo bağıyla sabitle', cam: 'B_MOT',
+    b: ['Kondansatör bacaklarının fazlasını yan keskiyle lehimin hemen arkasından kesin.',
+      'Kabloları motor gövdesine bir kablo bağıyla sabitleyin: kablo çekilirse kuvvet lehime değil kablo bağına binsin.',
+      'Kablo bağının fazla kuyruğunu kesin.'],
+    k: 'Kesilen bacak parçalarını masadan toplayın; breadboard’a düşerse kısa devre yapar.',
+    p: ['Kablo bağı ×2', 'Yan keski'], lab: ['zipL', 'zipR'] },
+
+  { id: '1.5', t: 'Motor pilinin kablolarını hazırla', cam: 'B_BATT',
+    b: ['Motorlar şasi kitinden çıkan 4’lü AA pil yuvasından (6 V) beslenir. Faturadaki 3’lü kapaklı yuva bu düzende kullanılmaz, yedek kalır. Pilleri şimdi takmayın.',
+      'Kitte küçük bir anahtar (rocker) varsa: yuvanın kırmızı kablosunu anahtarın bir bacağına, hazırladığınız kırmızı jumperı öbür bacağına lehimleyin; anahtarı yuvanın kenarına çift taraflı bantla yapıştırın.',
+      'Anahtar yoksa kırmızı kabloyu doğrudan kırmızı jumperla birleştirin; pili kapatmak için kırmızı jumperı raydan çıkarırsınız.',
+      'Siyah kabloyu siyah jumperla birleştirin: telleri yan yana koyup sarın ve lehimleyin. Soğuyunca her çıplak birleşimi izole bantla 2–3 tur ayrı ayrı sarın.'],
+    w: 'İki çıplak birleşim birbirine değerse pil kısa devre olur. Her birini ayrı bantlayın.',
+    k: 'Bant sıkı, tel görünmüyor. Kırmızı = MOTOR PİLİ +, siyah = MOTOR PİLİ −.',
+    p: ['4×AA pil yuvası (şasi kiti)', 'Anahtar (kitte varsa)', 'Hazır kablolar ×2', 'İzole bant', 'Havya'], lab: ['BAT'] },
+
+  { id: '1.6', t: 'GY-87’ye pin başlığı lehimle', cam: 'JIG',
+    b: ['Orta breadboard’u lehim aparatı olarak kullanın: 8’li pin başlığının uzun bacaklarını breadboard’a takın.',
+      'GY-87’yi yazılı yüzü yukarıda kalacak şekilde pinlerin üstüne oturtun.',
+      'Önce iki uçtaki pini lehimleyin, kartın düz oturduğuna bakın; sonra kalan 6 pini lehimleyin.'],
+    w: 'Havya ucunu breadboard plastiğine değdirmeyin. Her pinde 2–3 saniye yeterli; uzun tutarsanız kart ısınır.',
+    p: ['GY-87', '8’li pin başlığı', 'Orta breadboard (aparat)', 'Havya'], lab: ['gy87', 'BB'] },
+
+  { id: '1.7', t: 'TB6612FNG’ye pin başlıkları lehimle', cam: 'JIG_TB',
+    b: ['İki 8’li başlığı breadboard’un ortasındaki kanalın iki yanına, `d` ve `h` sıralarına paralel takın (aralarındaki mesafe kartın delik aralığına, 0,6 inç’e eşit).',
+      'Kartı yazıları yukarıda olacak şekilde oturtun.',
+      'Çapraz iki köşeyi lehimleyip kartın düz oturduğunu kontrol edin, sonra kalan 14 pini lehimleyin.'],
+    k: '16 pinin hepsi lehimli, hiçbiri komşusuna değmiyor.',
+    p: ['TB6612FNG', '8’li başlık ×2', 'Havya'], lab: ['tb'] },
+
+  { id: '1.8', t: 'GY-53’e (VL53L0X) pin başlıkları lehimle', cam: 'JIG_53',
+    b: ['GY-53’ün iki uzun kenarında 6’şar pin var: bir sırada `VCC GND SCL SDA GPIO1 XSHUT`, öbüründe `VCC GND TX RX PWM PS`. İki sıra da lazım: `PS` pini GND’ye bağlanınca modül I2C moduna geçer.',
+      'Başlıkların siyah plastiği sensörün olduğu yazılı yüzde kalır; pinlerin uzun uçları sensörle aynı yöne bakar. Sizin kartınız bu şekilde lehimli.',
+      'Aparatta kart, sensör yüzü aşağıda, başlıkların plastiğine oturur. 12 pin arka yüzden, büyük siyah çipin olduğu yüzden lehimlenir.'],
+    w: 'Lehimli başlıkları sökmeyin; sökerken pedler kalkabilir. Bu yön bağlantıyı değiştirmez: pin adları ve sırası aynı. Montaj (3.4) ve kablolar (4.1) bu yöne göre.',
+    k: 'Sensörün üstündeki koruyucu film (varsa) 3.5’e kadar yerinde kalsın.',
+    p: ['GY-53 (VL53L0X)', '6’lı başlık ×2', 'Havya'], lab: ['gy53'] },
+
+  { id: '1.9', t: 'Lehimleri kontrol et', cam: 'INSP',
+    b: ['Modülleri breadboard’dan dikkatle, iki yandan eşit çekerek çıkarın.',
+      'Her lehim parlak ve koni (volkan) şeklinde olmalı. Top gibi duran ya da pini tam sarmayan lehimi yeniden ısıtın.',
+      'Komşu pinler arasında lehim köprüsü olmamalı.',
+      'Multimetreyi bip (süreklilik) moduna alın: her modülde VCC ile GND arasında sürekli bip OLMAMALI.'],
+    k: 'Bip varsa kısa devre var: modülü takmadan önce köprüyü bulup giderin.',
+    p: ['GY-87', 'TB6612FNG', 'GY-53', 'Multimetre'], lab: ['gy87', 'tb', 'gy53'] },
+  { id: '1.10', t: 'Masada test düzeni (isteğe bağlı)', cam: 'TEST',
+    b: ['Robotu beklemeden kartları denemek için uzun breadboard’u masaya koyun; önüne yarım breadboard’u ekleyin. Robottaki plan değişmez.',
+      'Pico’yu uzun breadboard’un sağ ucuna takın: pin 1 (GP0) `1. sütun c`, pin 40 `1. sütun h`. Sütunlar robottakiyle aynı, kablo numaraları da aynı kalır.',
+      'GY-87’yi sol uca, pinleri `53–60. sütun j` sırasına takın. TB6612’yi yarım breadboard’a, ortadaki oluğun iki yanına `12–19. sütun`a takın.',
+      'Güç: Pico `3V3` (pin 36) → ön + ray, Pico `GND` (pin 38) → ön − ray. GY-87 ve sürücünün `VCC` / `GND` kabloları da bu raylara.',
+      'Sinyal: GY-87 `SDA` → GP4 (`6. sütun a`), `SCL` → GP5 (`7. sütun a`). Sürücüye robottaki 8 kontrol kablosu: GP8–GP14 ve GND.',
+      'Pico’yu USB ile bilgisayara bağlayıp I2C taramasını ve sürücü pinlerini deneyin.'],
+    w: 'Sürücünün `VM` pini boş kalsın: bu düzende motor ve pil yok. Ön raylarda yalnızca 3,3 V olmalı.',
+    k: 'I2C taramasında `0x68` (MPU6050) ve `0x77` (BMP180) görünmeli. Kartlar 4. aşamaya kadar burada kalır; robota taşırken önce kabloları sökün.',
+    p: ['Uzun breadboard', 'Yarım breadboard', 'Pico WH', 'GY-87', 'TB6612FNG', 'Jumper E-E ×16', 'micro-USB kablo'], lab: ['TBL', 'TBH', 'PICO', 'tb', 'gy87'] },
+
+  /* ---------- AŞAMA 2: ŞASİ ---------- */
+  { id: '2.1', t: 'Kâğıdı soy, motor tutucularını ayır', cam: 'R_PLATES',
+    b: ['Plakanın iki yüzünde koruyucu kâğıt ya da film varsa tırnakla köşeden kaldırıp soyun.',
+      'Kenarlardaki 4 motor tutucusu plakaya ince köprülerle bağlı. Her birini parmakla tek yöne bastırarak ayırın; kalan çapağı eğe ya da zımparayla düzeltin.',
+      'Plakayı montaj alanına alın. Bu simülasyon tek plakalı kurulumu gösterir: powerbank plakanın üstünde arkada yatar; 4’lü pil yuvası ve Pi powerbank’ın üstüne, breadboard’lar plakanın ön yarısına gelir.'],
+    w: 'Akrilik kırılgandır: tutucuları ayırırken plakayı bükmeyin, parçayı ileri geri oynatmayın.',
+    k: 'Kitte normalde bir üst plaka da olmalı. Sonradan gelirse bu düzen yine çalışır.',
+    p: ['Plaka', 'Motor tutucusu ×4'], lab: ['LP', 'BKT0'] },
+  { id: '2.2', t: 'Enkoder disklerini tak', cam: 'B_MOT',
+    b: ['Enkoder diskini motor milinin iç ucuna (tekerleğin takılmayacağı tarafa) geçirin.',
+      'Diskle motor gövdesi arasında 2–3 mm boşluk bırakın; disk gövdeye sürtmemeli.',
+      'Mili parmakla çevirin: disk yalpalamadan dönmeli.'],
+    w: 'Diskler şasi kitinden çıkar (Robotistan’ın ürün sayfasında “Hız enkoder 2” yazıyor). Kutuda yoksa bu adımı atlayın; motor takılıyken de iç mile takılabilir.',
+    p: ['Enkoder diski ×2'], lab: ['discL', 'discR'] },
+
+  { id: '2.3', t: 'Sol motoru sabitle', cam: 'R_LEFT',
+    b: ['İç tutucuyu plakadaki yuvaya geçirin.',
+      'Sol motoru plakanın altına, dişli kutusu öne (yaylı uca), motor gövdesi ve kabloları arkaya bakacak şekilde iç tutucuya yaslayın; dış tutucuyu dışarıdan yerleştirin. Mil, plakanın ön yarısında kalır.',
+      'İki uzun M3×30 vidayı dıştan içe geçirin ve içeride somunla sıkın.'],
+    w: 'Somunları aşırı sıkmayın: akrilik çatlar, dişli kutusu sıkışır.',
+    k: 'Milin dış ucu tekerlek için boş, iç ucunda enkoder diski var.',
+    p: ['Sol motor', 'Motor tutucusu ×2', 'M3×30 vida ×2', 'Somun ×2', 'Tornavida'], lab: ['ML', 'BKLi', 'BKLo'] },
+  { id: '2.4', t: 'Sağ motoru sabitle', cam: 'R_RIGHT',
+    b: ['Aynı işlemi sağ motor için yapın: iç tutucu, motor, dış tutucu.',
+      'İki M3×30 vidayı dıştan içe geçirip somunlarla sıkın.',
+      'İki motorun milleri aynı hizada olmalı; plakaya dik bakın.'],
+    p: ['Sağ motor', 'Motor tutucusu ×2', 'M3×30 vida ×2', 'Somun ×2'], lab: ['MR', 'BKRi', 'BKRo'] },
+  { id: '2.5', t: 'Tekerlekleri tak', cam: 'R_WHEELS',
+    b: ['Tekerleğin D şeklindeki deliğini mildeki düzlüğe denk getirin.',
+      'Tekerleği düz bastırarak mile geçirin; gövdeyle arasında 1–2 mm boşluk kalsın.'],
+    k: 'Tekerleği elle çevirin: serbest ve yalpasız dönmeli.',
+    p: ['Tekerlek ×2'], lab: ['WL', 'WR'] },
+
+  { id: '2.6', t: 'Sarhoş tekeri tak', cam: 'R_CASTER',
+    b: ['Sarhoş teker (bilyeli teker) plakanın arka (düz) ucuna, ortaya, kitteki 2 adet 25 mm aralayıcıyla takılır.',
+      'Aralayıcıları plakanın üstünden kısa vidalarla sabitleyin, sonra tekeri aralayıcıların altına vidalayın.',
+      'Robotu yere koyun: plaka yere paralel durmalı.'],
+    p: ['Sarhoş teker', 'Kit aralayıcısı ×2', 'Kısa vida ×4'], lab: ['CAS'] },
+
+  { id: '2.7', t: 'Hız sensörlerini yerleştir', cam: 'R_ENC',
+    b: ['Hız sensörünü (LM393) motorun iç yanına, kartı plakaya dik duracak şekilde yerleştirin.',
+      'Siyah U yarık plakaya yaslanır ve enkoder diskinin plakaya yakın kenarını sarar; kart diskin önünde (ileri tarafta) aşağı uzanır.',
+      'Dik açılı pinler kartın alt ucunda, arkaya bakar. U yarığı vida-somunla ya da sıcak silikonla plakaya sabitleyin.'],
+    w: 'Disk yarığın kenarlarına sürtmemeli; sürtünme hem diski hem sensörü bozar.',
+    p: ['Hız sensörü ×2'], lab: ['ENCL', 'ENCR'] },
+
+  { id: '2.8', t: 'Powerbank’ı plakanın arkasına yatır', cam: 'R_DECK2',
+    b: ['Sizin powerbank (≈ 10,5 × 6,7 × 1,7 cm) plakanın altına sığmaz: motorlarla sarhoş teker arasında yer yok. Plakanın üstüne, arka kısma yatırılır.',
+      'Altına çift taraflı köpük bant yapıştırın; USB-C ve USB-A çıkışlarının olduğu kısa kenar sağa (Pi’nin geleceği tarafa) baksın.',
+      'İki kablo bağını plakadaki deliklerden geçirip powerbank’ın üstünden dolaştırarak sıkıca bağlayın. Elle sallayın: kaymamalı.'],
+    k: 'Kablosuz şarj yüzeyi yukarıda kalır; kullanılmayacak. Pil yuvası ve Pi sonraki adımlarda powerbank’ın üstüne oturacak.',
+    p: ['Powerbank', 'Köpük bant', 'Kablo bağı ×2'], lab: ['PB'] },
+  { id: '2.9', t: 'Motor pilini powerbank’ın üstüne koy', cam: 'R_DECK',
+    b: ['4’lü pil yuvasını powerbank’ın üstüne, sol yarıya koyun: kabloları öne, anahtar dışa (sola) baksın.',
+      'Altına çift taraflı köpük bant yapıştırın; powerbank’ın sağ yarısı Pi için boş kalsın.',
+      'Kabloları şimdilik serbest bırakın.'],
+    k: 'Anahtar parmakla rahatça açılıp kapanabilmeli; pilleri değiştirmek için yuvanın üstü açık kalmalı.',
+    p: ['4×AA pil yuvası', 'Çift taraflı bant'], lab: ['BAT'] },
+  /* ---------- AŞAMA 3: ALT SENSÖRLER ---------- */
+  { id: '3.1', t: 'Plaka yüksekliğini ölç', cam: 'R_MEAS',
+    b: ['Robotu tekerlekleri ve sarhoş tekeri üzerinde düz bir zemine koyun.',
+      'Cetvelle plakanın alt yüzünün yerden yüksekliğini ölçün (modelde ≈ 44 mm).',
+      'Sensör merceğinin yerden yüksekliği ≈ ölçtüğünüz değer − 34 mm olur (25 mm aralayıcı + ≈ 9 mm kart ve sensör).',
+      'Sonuç 3–8 mm ise aralayıcıyı doğrudan kullanın. 8 mm’den büyükse aralayıcıyla kart arasına 1 somun ekleyin (≈ 2,5 mm alçaltır). 3 mm’den küçükse fotoğraf atın, birlikte bakalım.'],
+    w: 'Önceki rehberde 10 mm’lik aralayıcı yazıyordu; bu yanlıştı. 10 mm ile sensör yerden ≈ 25 mm yukarıda kalır ve çizgiyi göremez. Doğrusu 25 mm.',
+    k: 'Hedef ≈ 5–8 mm. Altı sensörün yüksekliği aynı olmalı.',
+    p: ['Cetvel'], lab: [] },
+
+  { id: '3.2', t: 'Çizgi sensörlerini as', cam: 'R_LS',
+    b: ['Altı sensörü ön yayın üç noktasına ikişer takın: sol, orta, sağ. Her kart, LED’li ucundaki delikten aralayıcıya takılır; kartın geri kalanı plakanın içine doğru uzanır, pinler içe bakar. Bir çiftin iki kartı yan yana durur. 25 mm aralayıcıları dişi ucu yukarıda, plakanın üstünden M3×8 vidayla sabitleyin.',
+      'Aralayıcının erkek ucuna sırayla: gerekiyorsa 1 ara somun, sensör kartı, alt somun.',
+      'Sensörlerin LED’leri ve potansiyometresi yere baksın; hepsi aynı yükseklikte olsun.'],
+    w: 'Aralayıcının erkek dişi ≈ 6 mm: ara somun + kart + alt somun ancak sığar. En fazla 1 ara somun kullanın ve alt somunu iyice sıkın.',
+    k: 'Ortadaki iki sensör (S3, S4) robotun tam ortasında; çizgi takibi bu simetriye dayanır.',
+    p: ['KY-033 ×6', '25 mm aralayıcı ×6', 'M3×8 vida ×6', 'Somun ×12'], lab: ['KY0', 'KY5', 'STD0'] },
+
+  { id: '3.3', t: 'Sensörleri numarala', cam: 'R_LS',
+    b: ['Sensörlere soldan sağa S1…S6 yazın (robota arkadan bakınca solda S1): sol çift S1–S2, orta çift S3–S4, sağ çift S5–S6. Küçük bir bant parçasına kalemle yazmak yeterli.',
+      'Her sensörde mavi bir potansiyometre var; ayarı 7.7’de yapacağız.',
+      'Robotu masada ileri geri itin: hiçbir sensör yere sürtmemeli.'],
+    p: ['İzole bant', 'Kalem'], lab: [] },
+
+  { id: '3.4', t: 'GY-53’ü öne yerleştir', cam: 'R_FRONT',
+    b: ['GY-53’ü plakanın ön ucuna, kulakları altta ve üstte olacak şekilde dik koyun. Sensör ve pin uçları tam ileri baksın.',
+      '`VCC` yazan iki pin altta, `XSHUT` ve `PS` üstte kalsın. Böylece `SDA`/`SCL`’li sıra robotun soluna, `PS`’li sıra sağına gelir (robota arkadan bakınca).',
+      'Alt kulağı sıcak silikonla plakaya yapıştırın: silikonu kulağın iki yanına ve arkasına sürün.',
+      'Sensör robotun ortasında olmalı, yere paralel ve tam ileri bakmalı.'],
+    w: 'Silikon sensörün önüne taşmamalı. Pin uçları öne baktığı için kablolar da önden takılacak (4.1); sensörün önünden hiçbir kablo geçmemeli.',
+    p: ['GY-53', 'Sıcak silikon'], lab: ['gy53'] },
+  { id: '3.5', t: 'Koruyucu filmi soy', cam: 'R_FRONT',
+    b: ['Sensör penceresindeki küçük koruyucu filmi (varsa) cımbız ya da tırnakla dikkatle soyun. Sensör iki pin sırasının arasında; cımbızı pinlere bastırmayın.',
+      'Pencereye parmakla dokunmayın; tozlanırsa kuru bir kulak çubuğuyla silin.'],
+    k: 'Film kalırsa ölçümler kısa ve hatalı çıkar.',
+    p: ['Cımbız'], lab: ['gy53'] },
+
+  /* ---------- AŞAMA 4: ÜST KAT ---------- */
+  { id: '4.1', t: 'Kabloları plakanın üstüne çıkar', cam: 'R_ISO',
+    b: ['Motor kablolarını, motor gövdelerinin iç yanındaki deliklerden plakanın üstüne çıkarın.',
+      'GY-53’ün öne bakan pinlerine 5 dişi-erkek kablo takın: robotun solundaki sıradan `SDA` (mavi), `SCL` (sarı), `GND` (siyah), `VCC` (kırmızı); sağdaki sıradan `PS` (yeşil).',
+      'Kabloları dışa doğru kıvırıp kartın yanından geriye yatırın: sol sıradakiler sola, `PS` sağa. Uçlarını şimdilik serbest bırakın, hiçbir yere takmayın.'],
+    w: 'Kablolar sensörün önünden geçmesin, tekerleklere ve sarhoş tekere değmesin; gerekirse kablo bağıyla toplayın.',
+    p: ['Motor kabloları', 'Jumper F-M ×5'], lab: ['gy53'] },
+  { id: '4.2', t: 'Orta breadboard’u yapıştır', cam: 'R_TOP',
+    b: ['Breadboard’un altındaki koruyucu kâğıdı soyun; arkası yapışkanlıdır.',
+      'Breadboard’u plakanın ön yarısına, GY-53’ün hemen arkasına ortalayarak yapıştırın: 1. sütun robotun solunda (robota arkadan bakınca solda), `a` sırası arkada, `j` sırası önde.',
+      'Sarhoş tekerin vida başları breadboard’un altında kalmamalı; bastırmadan önce yerini kontrol edin.'],
+    p: ['Orta breadboard'], lab: ['BB'] },
+  { id: '4.3', t: 'Pico WH’yi tak', cam: 'BB_L',
+    b: ['Masadaki test kablolarını sökün ve Pico’yu test breadboard’undan çıkarın (1.10’u yaptıysanız). Pico’yu USB soketi sola (robotun soluna) bakacak şekilde tutun.',
+      'Pin 1 (GP0) `1. sütun c` deliğine, pin 40 (VBUS) `1. sütun h` deliğine gelecek şekilde hizalayın: pin 1–20 `c` sırasında, pin 21–40 `h` sırasında; Pico kanalın üstünde.',
+      'İki uçtan eşit bastırın; pinler eğilmeden tamamen girene kadar.'],
+    w: 'Ters takılan Pico ilk enerjide bozulabilir: USB solda, pin 1 arka-solda olmalı.',
+    k: '`c` ve `h` sıralarının 1–20. sütunları dolu; `a b` ile `i j` sıraları kablolar için boş.',
+    p: ['Pico WH'], lab: ['PICO'] },
+
+  { id: '4.4', t: 'TB6612FNG’yi tak', cam: 'BB_R',
+    b: ['Sürücüyü 22–29. sütunlara takın: `VM` yazan sıra önde (`h`), `PWMA` yazan sıra arkada (`d`).',
+      'Kontrol: 22. sütunda arkada `PWMA`, önde `VM`; 29. sütunda iki tarafta da `GND`.'],
+    k: 'Pico ile sürücü arasında 21. sütun boş kalır.',
+    p: ['TB6612FNG'], lab: ['tb'] },
+
+  { id: '4.5', t: 'Rayları işaretle', cam: 'BB',
+    b: ['Ön kenardaki iki ray = MOTOR PİLİ (6 V): + kırmızı çizgili, − mavi çizgili. Buraya yalnız motor sürücüsünün `VM` ve `GND` uçları, bir de Pico’nun `GND` kablosu (ortak toprak) bağlanır.',
+      'Arka kenardaki iki ray = 3,3 V: Pico’nun `3V3(OUT)` çıkışı. Bütün sensörler buraya bağlanır.',
+      'Ön rayın kenarına bant yapıştırıp “6 V – sensör yok”, arka raya “3,3 V” yazın.'],
+    w: 'Ön rayda 6 V var. Bir sensörü ya da Pico’nun herhangi bir pinini (VSYS dahil) bu raya bağlamak onu bozar.',
+    p: ['İzole bant', 'Kalem'], lab: [] },
+
+  { id: '4.6', t: 'Mini breadboard, GY-87 ve buzzer', cam: 'MINI',
+    b: ['Mini breadboard’u pil yuvası ile orta breadboard’un arasına, plakanın ortasına yapıştırın.',
+      'GY-87’yi `j` sırasında 2–9. sütunlara, kart öne (orta breadboard’a doğru) taşacak şekilde takın. Bu yönde `VCC_IN` 9. sütuna, `GND` 7’ye, `SCL` 6’ya, `SDA` 5’e gelir.',
+      'Buzzer modülünü `a` sırasında 12–14. sütunlara, gövdesi arkaya taşacak şekilde takın: `GND` 12, `I/O` 13, `VCC` 14.'],
+    k: 'Pin adlarını kartların üstündeki yazıdan doğrulayın. GY-87’nin X/Y oklarının robotta hangi yöne baktığını not edin; kodda lazım olacak.',
+    p: ['Mini breadboard', 'GY-87', 'Buzzer'], lab: ['MBB', 'gy87', 'BUZ'] },
+  { id: '4.7', t: 'Pi Zero 2 W’yi yapıştır', cam: 'PI_V',
+    b: ['Pi’nin altına çift taraflı köpük bant yapıştırın; alttaki lehim noktaları powerbank’a değmesin.',
+      'Pi’yi powerbank’ın üstüne, sağ yarıya koyun: GPIO pinleri robotun ortasına bakan kenarda, microSD yuvası öne bakacak şekilde.',
+      '`PWR IN` yazan micro-USB soketi sağ kenarda dışarı bakmalı; powerbank kablosu buraya gelecek.'],
+    k: 'Pi’nin `USB` yazan soketi veri içindir; güç için yalnız `PWR IN` kullanılır.',
+    p: ['Pi Zero 2 W', 'Köpük bant'], lab: ['PI'] },
+  /* ---------- AŞAMA 5: GÜÇ ---------- */
+  { id: '5.1', t: 'Motor pilini raylara tak', cam: 'BB_FRONT',
+    b: ['Pil anahtarının `KAPALI` olduğundan emin olun (anahtar yoksa pilleri henüz takmayın).',
+      'Motor pilinin kırmızı kablosunu ön + raya, siyahını ön − raya takın (7–8. sütun hizası).'],
+    w: 'Kırmızı ile siyahı karıştırmayın: ters bağlantı motor sürücüsünü yakabilir.',
+    p: ['Motor pili kabloları'], lab: [] },
+
+  { id: '5.2', t: '1N4007 diyotu mini breadboard’a tak', cam: 'MINI',
+    b: ['Pico gücünü motor pilinden değil, Pi’nin 5 V pininden bu diyot üzerinden alacak. Diyotun gri çizgili ucu katottur.',
+      'Diyotu mini breadboard’un ortasındaki oluğun üstünden 16. sütuna takın: çizgisiz bacak (anot) `16. sütun e`, çizgili bacak (katot) `16. sütun f`.',
+      'Kırmızı bir M-M kabloyla katot tarafını Pico’ya bağlayın: mini `16. sütun j` → orta breadboard `2. sütun j`. 2. sütunun `f–j` delikleri Pico’nun pin 39’una (`VSYS`) bağlıdır.',
+      'Anot tarafı (mini 16. sütunun `a–e` delikleri) şimdilik boş kalır; 8.2’de Pi’nin 5 V pinine bağlanacak.'],
+    w: 'Diyotu ön (6 V) raya bağlamayın: yeni pillerle VSYS’e 5,5 V’tan fazla gelir ve Pico bozulur.',
+    k: 'Akış: Pi 5 V → diyot → VSYS. Diyot, Pico USB’ye takılıyken USB’nin 5 V’unun Pi’ye geri gitmesini engeller.',
+    p: ['1N4007', 'Jumper M-M ×1'], lab: ['DIO'] },
+
+  { id: '5.3', t: 'Motor pili bağlantıları ve ortak GND', cam: 'BB',
+    b: ['Pico GND: `3. sütun j` → ön − ray (siyah). 3. sütun önde pin 38’dir (GND). Bu kablo Pico ile motor pilinin GND’sini ortak yapar.',
+      'Sürücü VM: `22. sütun j` → ön + ray (kırmızı). VM motorların gücüdür.',
+      'Sürücü GND: `24. sütun j` → ön − ray (siyah).'],
+    p: ['Jumper M-M ×3'], lab: [] },
+
+  { id: '5.4', t: '3,3 V raylarını besle', cam: 'BB',
+    b: ['Pico 3V3(OUT): `5. sütun i` → arka + ray (kırmızı). 5. sütun önde pin 36’dır.',
+      'Pico GND: `3. sütun a` → arka − ray (siyah). 3. sütun arkada pin 3’tür (GND).',
+      'Sürücü VCC (mantık beslemesi): `23. sütun i` → arka + ray (kırmızı).',
+      'Sürücü GND: `29. sütun a` → arka − ray (siyah).'],
+    k: 'Artık ön raylar = motor pili (6 V), arka raylar = 3,3 V. Bütün GND’ler ortak.',
+    p: ['Jumper M-M ×4'], lab: [] },
+
+  { id: '5.5', t: 'İlk enerji testi', cam: 'BB',
+    b: ['4 pili motor yuvasına takın ve anahtarı `AÇIK` yapın.',
+      'Pico’yu micro-USB kabloyla bilgisayara takın: Pico artık pilden değil USB’den (robotta Pi’den) beslenir.',
+      'Multimetreyi DC V’ye alın: ön + ile ön − arası ≈ 6 V; arka + ile arka − arası ≈ 3,3 V olmalı.',
+      'Ölçünce anahtarı `KAPALI` yapın ve USB’yi çıkarın.'],
+    w: 'Bir parça ısınıyorsa, koku geliyorsa ya da arka rayda 3,6 V’tan fazla ölçüyorsanız hemen kapatın ve bağlantıları kontrol edin.',
+    k: 'Yeni pillerle ön rayda 6,0–6,4 V görmek normaldir. Pico’nun LED’i yanmaz; LED’i kod yakar.',
+    p: ['AA pil ×4', 'Multimetre', 'micro-USB kablo'], lab: [] },
+
+  /* ---------- AŞAMA 6: MOTORLAR ---------- */
+  { id: '6.1', t: 'Motor kontrol kabloları', cam: 'BB',
+    b: ['Pico’nun arka pinlerinden sürücünün arka sırasına 8 kısa kablo (M-M) takın.',
+      'Pico tarafında `a` veya `b` sırasına, sürücü tarafında `a` veya `b` sırasına takın; aynı sütundaki her delik o pine bağlıdır.'],
+    tbl: { h: ['Pico (arka)', 'Sürücü (arka)'], r: [['pin 11 · GP8 · 11. sütun', 'PWMA · 22. sütun'], ['pin 12 · GP9 · 12. sütun', 'AIN2 · 23. sütun'], ['pin 14 · GP10 · 14. sütun', 'AIN1 · 24. sütun'], ['pin 15 · GP11 · 15. sütun', 'STBY · 25. sütun'], ['pin 16 · GP12 · 16. sütun', 'BIN1 · 26. sütun'], ['pin 17 · GP13 · 17. sütun', 'BIN2 · 27. sütun'], ['pin 19 · GP14 · 19. sütun', 'PWMB · 28. sütun'], ['pin 18 · GND · 18. sütun', 'GND · 29. sütun']] },
+    p: ['Jumper M-M ×8'], lab: [] },
+
+  { id: '6.2', t: 'Motor kablolarını sürücüye tak', cam: 'BB',
+    b: ['Sol motor: kırmızı → `25. sütun j` (AO1), siyah → `26. sütun j` (AO2).',
+      'Sağ motor: kırmızı → `28. sütun j` (BO1), siyah → `27. sütun j` (BO2).'],
+    k: 'Bir teker ters dönerse o motorun iki kablosunun yerini değiştirin; kodu değiştirmeye gerek yok.',
+    p: ['Motor kabloları'], lab: [] },
+
+  { id: '6.3', t: 'Motor testi', cam: 'R_WHEELS',
+    b: ['Robotu tekerlekleri havada kalacak şekilde bir kutunun üstüne koyun.',
+      'Pil anahtarını `AÇIK` yapın. Pico’yu USB ile bilgisayara bağlayıp Thonny’de aşağıdaki kodu çalıştırın.',
+      'İki teker de 2 saniye aynı yöne (ileri) dönmeli. Dönmeyen ya da ters dönen motor için 6.2’ye dönün.'],
+    code: CODE_MOTOR,
+    w: 'Pil kapalıyken motorlar dönmez; Pico yalnız USB’den çalışır. Testten sonra anahtarı `KAPALI` yapın.',
+    p: ['Pico USB kablosu', 'Thonny'], lab: ['WL', 'WR'] },
+
+  /* ---------- AŞAMA 7: SİNYAL KABLOLARI ---------- */
+  { id: '7.1', t: 'Çizgi sensörlerinin gücü', cam: 'R_FULL',
+    b: ['KY-033’ün pin sırası `S – V+ – G`: ortadaki pin besleme (`V+`), uçlardan biri sinyal (`S`), öbürü toprak (`G`). Kartın üstündeki yazıdan doğrulayın.',
+      'Her sensörün ortadaki `V+` pinine kırmızı, `G` pinine siyah dişi-erkek kablo takın.',
+      'Kabloları ön yaydaki iki uzun yarıktan yukarı çıkarın: S1–S3 sol yarıktan, S4–S6 sağ yarıktan.',
+      '`V+` → arka + ray (3,3 V), `G` → arka − ray; 8–13. sütun hizasına. Ön raylar 6 V’tur: sensör kablosu oraya gitmesin.'],
+    w: 'Ortadaki pin sinyal değil, `V+`’dır. Beslemeyi uçtaki pine takarsanız sensör çalışmaz ve bozulabilir.',
+    k: 'Kabloları yarıkların altında kablo bağıyla toplayın; sensör LED’lerinin önüne sarkmasın.',
+    p: ['Jumper F-M ×12'], lab: ['KY0', 'KY5'] },
+
+  { id: '7.2', t: 'Çizgi sensörlerinin sinyalleri', cam: 'BB_FRONT',
+    b: ['Her sensörün uçtaki `S` (sinyal) pinini Pico’nun ön sırasına bağlayın; erkek ucu `i` ya da `j` sırasına takın.'],
+    tbl: { h: ['Sensör', 'Pico (ön)'], r: [['S1', 'GP16 · pin 21 · 20. sütun'], ['S2', 'GP17 · pin 22 · 19. sütun'], ['S3', 'GP18 · pin 24 · 17. sütun'], ['S4', 'GP19 · pin 25 · 16. sütun'], ['S5', 'GP20 · pin 26 · 15. sütun'], ['S6', 'GP21 · pin 27 · 14. sütun']] },
+    k: '18. sütun önde pin 23’tür (GND); oraya sinyal takmayın.',
+    p: ['Jumper F-M ×6'], lab: [] },
+
+  { id: '7.3', t: 'Hız sensörü kabloları', cam: 'R_REAR',
+    b: ['Her hız sensörüne 3 dişi-erkek kablo: `VCC`, `GND`, `D0` (`A0` boş kalır).',
+      'Kabloları iki breadboard’un arasındaki orta yarıktan yukarı çıkarın.',
+      '`VCC` → arka + ray, `GND` → arka − ray (16–17. sütun hizası). Sol `D0` → GP2 (`4. sütun a`), sağ `D0` → GP3 (`5. sütun a`).'],
+    p: ['Jumper F-M ×6'], lab: ['ENCL', 'ENCR'] },
+
+  { id: '7.4', t: 'Mini breadboard’u besle', cam: 'MINI',
+    b: ['Arka + ray (25. sütun) → mini `9. sütun h` (GY-87 `VCC_IN`).',
+      'Arka − ray (26. sütun) → mini `7. sütun h` (GY-87 `GND`).',
+      'Mini içinde: `9. sütun g` → `14. sütun c` (buzzer VCC), `7. sütun g` → `12. sütun c` (buzzer GND).'],
+    k: 'GY-87’nin `VCC_IN` pinine 3,3 V vermek yeterli; kart kendi regülatörüyle çalışır.',
+    p: ['Jumper M-M ×4'], lab: ['gy87', 'BUZ'] },
+  { id: '7.5', t: 'I2C hattı ve GY-53', cam: 'R_TOP',
+    b: ['GY-87 `SDA` (mini `5. sütun h`) → Pico GP4 (`6. sütun a`); `SCL` (mini `6. sütun h`) → GP5 (`7. sütun a`).',
+      'GY-53’ten gelen kablolar: `SDA` → `6. sütun b`, `SCL` → `7. sütun b`, `VCC` → arka + ray, `GND` → arka − ray, `PS` → arka − ray.'],
+    w: 'PS boşta kalırsa modül kendi seri moduna geçer ve I2C hattını meşgul eder. PS mutlaka GND’ye.',
+    k: '6. sütun = SDA (pin 6, GP4), 7. sütun = SCL (pin 7, GP5). İki modül de aynı sütunlara.',
+    p: ['Jumper M-M ×2', 'GY-53 kabloları'], lab: [] },
+  { id: '7.6', t: 'Buzzer sinyali', cam: 'R_TOP',
+    b: ['Buzzer `I/O` (mini `13. sütun d`) → Pico GP22 (`12. sütun j`, pin 29).'],
+    k: 'Kartın üstünde “低电平触发” (düşük seviyede tetiklenir) yazıyor: I/O = 0 iken öter, 1 iken susar. Sizinki 1’de ötüyorsa koddaki 0 ile 1’i yer değiştirin.',
+    p: ['Jumper M-M ×1'], lab: ['BUZ'] },
+  { id: '7.7', t: 'Sensör testi', cam: 'R_FULL',
+    b: ['Pil `AÇIK`, Pico USB’de. Thonny’de aşağıdaki kodu çalıştırın: önce kısa bir bip duyulmalı, ekranda `0x29`, `0x68`, `0x77` görünmeli.',
+      'Sensörleri siyah bandın üstüne tutun: S1–S6 değerleri değişmeli. Değişmiyorsa sensörün mavi potansiyometresini küçük tornavidayla çevirin.',
+      'Tekerleği elle çevirin: enkoder değeri 0 ile 1 arasında değişmeli.'],
+    code: CODE_SENS,
+    k: '0x29 = VL53L0X, 0x68 = MPU6050, 0x77 = BMP180. Biri eksikse o modülün SDA, SCL ve VCC kablolarını kontrol edin.',
+    p: ['Pico USB kablosu', 'Siyah bant'], lab: [] },
+
+  /* ---------- AŞAMA 8: PI VE AÇILIŞ ---------- */
+  { id: '8.1', t: 'microSD kartı tak', cam: 'PI_V',
+    b: ['Kartı bilgisayarda Raspberry Pi Imager ile hazırlayın: cihaz Raspberry Pi Zero 2 W; işletim sistemi Other general-purpose OS → Ubuntu → Ubuntu Server 22.04 LTS (64-bit). ROS 2 Humble bu sürümde çalışır.',
+      'Imager’ın ayarlarından Wi-Fi adı ve şifresi (2,4 GHz ağ), kullanıcı adı ve SSH’yi açın.',
+      'Kartı, yazılı yüzü yukarı bakacak şekilde Pi’nin ön kenarındaki yuvaya itin.'],
+    k: 'En az 32 GB kart kullanın. Pi’de 512 MB RAM var: ROS 2’yi kurmadan önce 2 GB swap açın.',
+    p: ['microSD kart'], lab: ['SD', 'PI'] },
+
+  { id: '8.2', t: 'Pi ile Pico bağlantıları', cam: 'PI_V',
+    b: ['Pi pin 2 (`5 V`) → mini `16. sütun a` (diyotun anodu). Pico gücünü buradan alır.',
+      'Pi pin 8 (`TXD`) → Pico GP1 (pin 2, `2. sütun b`).',
+      'Pi pin 10 (`RXD`) → Pico GP0 (pin 1, `1. sütun b`).',
+      'Pi pin 6 (`GND`) → Pico GND (pin 3, `3. sütun b`).'],
+    w: 'TX karşıdaki RX’e gider. Pi’nin 5 V’u yalnız diyota gider: pin 4’e ve 3,3 V pinlerine (1 ve 17) hiçbir şey bağlamayın. Pi kapalıyken Pico’yu USB’den çalıştıracaksanız pin 8 ve pin 10 kablolarını çıkarın.',
+    k: 'Ubuntu’da seri portu açın: `/boot/firmware/config.txt` dosyasına `enable_uart=1` ve `dtoverlay=disable-bt` ekleyin, `/boot/firmware/cmdline.txt` içinden `console=serial0,115200` kısmını silin ve Pi’yi yeniden başlatın. Port `/dev/ttyAMA0` olur.',
+    p: ['Jumper F-M ×4'], lab: [] },
+
+  { id: '8.3', t: 'Powerbank’ı Pi’ye bağla', cam: 'R_ISO2',
+    b: ['Powerbank’ın USB-A çıkışını micro-USB kabloyla Pi’nin `PWR IN` soketine bağlayın. İkisi yan yana olduğu için kısa bir kablo en iyisi; 1,5 m mavi kabloyu ya da pembe Raspberry Pi kablosunu kullanırsanız fazlasını sarıp kablo bağıyla toplayın.',
+      'Kablo tekerleğe değmesin. Powerbank’ın kablosuz şarj yüzeyini kullanmayın.'],
+    k: 'Pi ve Pico gücünü powerbank’tan alır (Pico, Pi’nin 5 V pini ve diyot üzerinden); motorlar 4’lü AA pilden. GND’ler ortak. Pi açılmazsa powerbank’ın düğmesine bir kez basın.',
+    p: ['micro-USB kablo', 'Kablo bağı'], lab: ['PB', 'PI'] },
+  { id: '8.4', t: 'Açma ve kapama sırası', cam: 'R_FULL',
+    b: ['Açarken: önce powerbank kablosunu Pi’ye takın (Pi ve Pico birlikte açılır; Pi ≈ 30–60 sn’de hazır olur), sonra motor pili anahtarını `AÇIK` yapın.',
+      'Kapatırken: önce motor pili anahtarını `KAPALI` yapın, sonra Pi’de `sudo shutdown now`; yeşil LED sönünce powerbank kablosunu çıkarın.',
+      'Montaj tamam. Sıradaki iş kod: önce Pico’nun hareket ve sensör kodu (MicroPython), sonra Pi’deki ROS 2 düğümleri.'],
+    w: 'Pi açıkken powerbank kablosunu çekmeyin: microSD karttaki sistem bozulabilir. Önce `sudo shutdown now`.',
+    k: 'Son kontrol: gevşek kablo ucu yok, tekerlekler serbest, sensörler yere sürtmüyor, pil ve powerbank sabit.',
+    p: [], lab: ['PICO', 'PI', 'tb'] }
+];
+const N = STEPS.length;
+const SI = {};
+STEPS.forEach((s, i) => { SI[s.id] = i; });
+const si = id => { const v = SI[id]; if (v === undefined) throw new Error('Bilinmeyen adım: ' + id); return v; };
+const stageOf = s => +s.id.split('.')[0];
+
+/* ================= PANEL VE GEZİNME ================= */
+let E = null;            // 3B motoru (yüklenirse)
+let cur = 0;
+const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+const ui = {
+  meta: $('#meta'), barf: $('#barf'), ttl: $('#ttl'), body: $('#body'), extra: $('#extra'),
+  warn: $('#warn'), chk: $('#chk'), parts: $('#parts'), prev: $('#prev'), next: $('#next'),
+  pos: $('#pos'), chips: $('#chips'), panel: $('#pscroll'), alllab: $('#alllab'),
+  replay: $('#replay'), resetv: $('#resetv'), head: $('#top')
+};
+
+ui.chips.innerHTML = STAGES.map((n, i) =>
+  `<button class="chip" type="button" data-st="${i}"><span>${i}</span>${esc(n)}</button>`).join('');
+
+function render(i) {
+  const s = STEPS[i], st = stageOf(s);
+  ui.meta.textContent = `Aşama ${st} · ${STAGES[st]} · Adım ${s.id}`;
+  ui.barf.style.width = ((i + 1) / N * 100).toFixed(1) + '%';
+  ui.ttl.textContent = s.t;
+  ui.body.innerHTML = s.b.map(x => `<li>${rich(x)}</li>`).join('');
+  let ex = '';
+  if (s.tbl) {
+    ex += `<table class="map"><thead><tr><th>${esc(s.tbl.h[0])}</th><th>${esc(s.tbl.h[1])}</th></tr></thead><tbody>` +
+      s.tbl.r.map(r => `<tr><td>${rich(r[0])}</td><td>${rich(r[1])}</td></tr>`).join('') + '</tbody></table>';
+  }
+  if (s.code) {
+    ex += `<div class="code"><div class="codebar"><span>MicroPython · Thonny</span><button type="button" class="copy">Kopyala</button></div><pre><code>${esc(s.code)}</code></pre></div>`;
+  }
+  ui.extra.innerHTML = ex;
+  ui.warn.hidden = !s.w;
+  if (s.w) ui.warn.innerHTML = `<b>Dikkat</b> ${rich(s.w)}`;
+  ui.chk.hidden = !s.k;
+  if (s.k) ui.chk.innerHTML = `<b>Kontrol</b> ${rich(s.k)}`;
+  ui.parts.hidden = !(s.p && s.p.length);
+  ui.parts.innerHTML = s.p && s.p.length ? `<span>Bu adımda</span>${s.p.map(x => `<i>${esc(x)}</i>`).join('')}` : '';
+  ui.prev.disabled = i === 0;
+  ui.next.textContent = i === N - 1 ? 'Başa dön' : 'İleri →';
+  ui.pos.textContent = `${i + 1} / ${N}`;
+  for (const b of ui.chips.children) b.setAttribute('aria-current', String(+b.dataset.st === st));
+  const act = ui.chips.querySelector('[aria-current="true"]');
+  if (act && act.scrollIntoView) { try { act.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* eski tarayıcı */ } }
+}
+
+function go(i, o) {
+  o = o || {};
+  if (i >= N) i = 0;
+  i = Math.max(0, Math.min(N - 1, i));
+  cur = i;
+  render(i);
+  ui.panel.scrollTop = 0;
+  if (!o.initial && window.innerWidth < 760) {
+    const top = ui.head.offsetHeight;
+    if (window.scrollY > top + 4) window.scrollTo(0, top);
+  }
+  try { localStorage.setItem('robotMontaj.adim', STEPS[i].id); } catch (e) { /* depolama yok */ }
+  try { history.replaceState(null, '', '#adim-' + STEPS[i].id.replace('.', '-')); } catch (e) { /* çerçeve izin vermiyor */ }
+  if (E) E.go(i, o);
+}
+
+function fromHash() {
+  const m = /^#adim-(\d)-(\d+)$/.exec(location.hash || '');
+  if (m && SI[m[1] + '.' + m[2]] !== undefined) return SI[m[1] + '.' + m[2]];
+  return -1;
+}
+
+ui.prev.addEventListener('click', () => go(cur - 1));
+ui.next.addEventListener('click', () => go(cur + 1));
+ui.chips.addEventListener('click', e => {
+  const b = e.target.closest('[data-st]');
+  if (!b) return;
+  const st = +b.dataset.st;
+  const i = STEPS.findIndex(s => stageOf(s) === st);
+  if (i >= 0) go(i);
+});
+ui.replay.addEventListener('click', () => { if (E) E.replay(); });
+ui.resetv.addEventListener('click', () => { if (E) E.resetView(); });
+const underBtn = $('#under'); if (underBtn) underBtn.addEventListener('click', () => { if (E) E.underView(); });
+ui.alllab.addEventListener('click', () => {
+  const on = ui.alllab.getAttribute('aria-pressed') !== 'true';
+  ui.alllab.setAttribute('aria-pressed', String(on));
+  if (E) E.allLabels(on);
+});
+ui.extra.addEventListener('click', async e => {
+  const b = e.target.closest('.copy');
+  if (!b) return;
+  const code = b.closest('.code').querySelector('code').textContent;
+  try { await navigator.clipboard.writeText(code); b.textContent = 'Kopyalandı'; }
+  catch (err) {
+    const r = document.createRange(); r.selectNodeContents(b.closest('.code').querySelector('pre'));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    b.textContent = 'Seçildi, kopyalayın';
+  }
+  setTimeout(() => { b.textContent = 'Kopyala'; }, 1800);
+});
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea,select')) return;
+  if (e.key === 'ArrowRight') { go(cur + 1); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { go(cur - 1); e.preventDefault(); }
+  else if (e.key === ' ' && !(e.target.closest && e.target.closest('button,a'))) { if (E) E.replay(); e.preventDefault(); }
+});
+addEventListener('hashchange', () => { const h = fromHash(); if (h >= 0 && h !== cur) go(h); });
+
+function startIndex() {
+  const h = fromHash();
+  if (h >= 0) return h;
+  try { const v = localStorage.getItem('robotMontaj.adim'); if (v && SI[v] !== undefined) return SI[v]; } catch (e) { /* yok */ }
+  return 0;
+}
+
+/* ================= 3B YARDIMCILARI VE PARÇA MODELLERİ ================= */
+let scene, camera, renderer, ANISO = 1;
+const GEO = new Map(), MAT = new Map();
+const P = 0.254;                                    // pin aralığı (cm)
+const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const len3 = a => Math.hypot(a[0], a[1], a[2]);
+const nrm3 = a => { const l = len3(a) || 1; return mul3(a, 1 / l); };
+const lerp = (a, b, u) => a + (b - a) * u;
+const lerp3 = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+const backOut = u => { const s = 1.6; u -= 1; return u * u * ((s + 1) * u + s) + 1; };
+const HALF = Math.PI / 2;
+
+function mat(c, o) {
+  const k = c + (o ? JSON.stringify(o) : '');
+  let m = MAT.get(k);
+  if (!m) { m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.62, metalness: 0 }, o || {})); MAT.set(k, m); }
+  return m;
+}
+const metal = c => mat(c, { roughness: 0.4, metalness: 0.3 });
+const asMat = m => typeof m === 'string' ? mat(m) : m;
+function boxGeo(w, h, d) {
+  const k = 'b' + w + ',' + h + ',' + d; let g = GEO.get(k);
+  if (!g) { g = new THREE.BoxGeometry(w, h, d); GEO.set(k, g); }
+  return g;
+}
+function cylGeo(r, h, seg, rt) {
+  seg = seg || 20;
+  const k = 'c' + r + ',' + h + ',' + seg + ',' + rt; let g = GEO.get(k);
+  if (!g) { g = new THREE.CylinderGeometry(rt === undefined ? r : rt, r, h, seg); GEO.set(k, g); }
+  return g;
+}
+function mesh(g, m, x, y, z, rx, ry, rz) {
+  const o = new THREE.Mesh(g, asMat(m));
+  o.position.set(x || 0, y || 0, z || 0);
+  if (rx || ry || rz) o.rotation.set(rx || 0, ry || 0, rz || 0);
+  return o;
+}
+const bx = (w, h, d, m, x, y, z, rx, ry, rz) => mesh(boxGeo(w, h, d), m, x, y, z, rx, ry, rz);
+const cy = (r, h, m, x, y, z, rx, ry, rz, seg, rt) => mesh(cylGeo(r, h, seg, rt), m, x, y, z, rx, ry, rz);
+function grp() { const g = new THREE.Group(); for (const c of arguments) if (c) g.add(c); return g; }
+function place(o, p, r) { o.position.set(p[0], p[1], p[2]); if (r) o.rotation.set(r[0], r[1], r[2]); return o; }
+function rod(a, b, r, m, seg) {
+  const d = sub3(b, a), L = len3(d) || 0.001;
+  const o = new THREE.Mesh(cylGeo(r, L, seg || 8), asMat(m));
+  o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(d[0] / L, d[1] / L, d[2] / L));
+  return o;
+}
+
+/* --- tuval dokuları: üst yüz eşlemesi (x → tuval x, z → tuval y) --- */
+function ctex(w, d, ppc, draw) {
+  const W = Math.max(16, Math.round(w * ppc)), Hh = Math.max(16, Math.round(d * ppc));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+  const g = cv.getContext('2d');
+  const m = (x, z) => [(x + w / 2) * ppc, (z + d / 2) * ppc];
+  draw(g, m, ppc, W, Hh);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = ANISO;
+  return t;
+}
+function ttext(g, m, ppc, s, x, z, size, col, rot, align, weight) {
+  const c = m(x, z);
+  g.save(); g.translate(c[0], c[1]); g.rotate(rot === undefined ? -HALF : rot);
+  g.fillStyle = col; g.font = (weight || 600) + ' ' + Math.max(6, Math.round(size * ppc)) + 'px "IBM Plex Mono", ui-monospace, monospace';
+  g.textAlign = align || 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 0); g.restore();
+}
+function trect(g, m, ppc, x, z, w, d, col) { const c = m(x - w / 2, z - d / 2); g.fillStyle = col; g.fillRect(c[0], c[1], w * ppc, d * ppc); }
+function tcirc(g, m, ppc, x, z, r, col, lw) {
+  const c = m(x, z); g.beginPath(); g.arc(c[0], c[1], r * ppc, 0, Math.PI * 2);
+  if (lw) { g.strokeStyle = col; g.lineWidth = lw * ppc; g.stroke(); } else { g.fillStyle = col; g.fill(); }
+}
+function topBox(w, h, d, col, draw, ppc, o) {
+  const t = ctex(w, d, ppc || 110, (g, m, p, W, Hh) => { g.fillStyle = col; g.fillRect(0, 0, W, Hh); if (draw) draw(g, m, p); });
+  const s = mat(col, o);
+  const top = new THREE.MeshStandardMaterial(Object.assign({ map: t, roughness: 0.6 }, o || {}));
+  return new THREE.Mesh(boxGeo(w, h, d), [s, s, top, s, s, s]);
+}
+
+/* --- birleşik kutu geometrisi (pinler, plastik şeritler) --- */
+const FACES = [[[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
+  [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
+function boxesGeo(list) {
+  const pos = [], nor = [], idx = []; let v = 0;
+  for (const b of list) {
+    const hs = [b[3] / 2, b[4] / 2, b[5] / 2];
+    for (const f of FACES) {
+      const n = f[0], u = f[1], w = f[2];
+      for (const s of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        pos.push(b[0] + (n[0] + u[0] * s[0] + w[0] * s[1]) * hs[0], b[1] + (n[1] + u[1] * s[0] + w[1] * s[1]) * hs[1], b[2] + (n[2] + u[2] * s[0] + w[2] * s[1]) * hs[2]);
+        nor.push(n[0], n[1], n[2]);
+      }
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3); v += 4;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+const GOLD = () => metal('#d6a93c');
+/* aşağı bakan başlık (breadboard'a giren): plastik kartın altında */
+function headerDown(pts) {
+  const pl = [], pn = [];
+  for (const q of pts) { pl.push([q[0], -0.185, q[1], 0.25, 0.25, 0.25]); pn.push([q[0], -0.39, q[1], 0.064, 1.02, 0.064]); }
+  return grp(new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD()));
+}
+/* yukarı bakan başlık: plastik kartın üstünde (y0 = kart üst yüzü) */
+function headerUp(pts, y0) {
+  const pl = [], pn = [];
+  for (const q of pts) { pl.push([q[0], y0 + 0.125, q[1], 0.25, 0.25, 0.25]); pn.push([q[0], y0 + 0.3, q[1], 0.064, 1.0, 0.064]); }
+  return grp(new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD()));
+}
+const SOLDER = () => mat('#d9dde2', { roughness: 0.28, metalness: 0.35 });
+const mkJoint = () => cy(0.095, 0.1, SOLDER(), 0, 0, 0, 0, 0, 0, 10, 0.035);
+const mkBlob = r => mesh(new THREE.SphereGeometry(r || 0.13, 12, 8), SOLDER());
+
+/* --- kablo (tüp) ve uç başlıkları --- */
+const WIRE_R = 0.075;
+function curveOf(pts) { return new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal'); }
+function tubeGeo(pts, r) {
+  const c = curveOf(pts), L = c.getLength();
+  const n = Math.max(12, Math.min(160, Math.round(L * 7)));
+  return new THREE.TubeGeometry(c, n, r || WIRE_R, 6, false);
+}
+function capMesh(type) {
+  if (type === 'M') return grp(bx(0.24, 1.0, 0.24, '#1d1e21', 0, 0.5, 0), bx(0.064, 0.65, 0.064, GOLD(), 0, 1.325, 0));
+  if (type === 'F') return grp(bx(0.25, 1.4, 0.25, '#1d1e21', 0, 0.7, 0));
+  if (type === 'A') return grp(bx(0.55, 1.4, 1.25, '#2a2c30', 0, 0.7, 0), bx(0.45, 1.1, 1.15, metal('#c9ccd1'), 0, 1.95, 0));
+  if (type === 'U') return grp(bx(0.75, 1.0, 0.45, '#2a2c30', 0, 0.5, 0), bx(0.62, 0.55, 0.24, metal('#c9ccd1'), 0, 1.27, 0));
+  return null;
+}
+function placeCap(cap, end, prev) {
+  const d = nrm3(sub3(end, prev));
+  cap.position.set(end[0], end[1], end[2]);
+  cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(d[0], d[1], d[2]));
+}
+
+/* ================= PARÇA MODELLERİ ================= */
+/* TT motor: mil yerel z ekseninde, dişli kutusu +x yönünde, tablar +x ucunda */
+function mkMotor() {
+  return grp(
+    bx(4.6, 2.2, 1.9, '#efc12f', 1.2, 0, 0),
+    bx(1.2, 0.5, 2.0, '#e2b326', -0.5, 0.6, 0),
+    cy(0.27, 4.4, '#f1eee2', 0, 0, 0, HALF, 0, 0, 12),
+    cy(1.0, 2.4, metal('#c6c9ce'), 4.7, -0.15, 0, 0, 0, HALF, 24),
+    cy(0.98, 0.14, '#28292c', 5.97, -0.15, 0, 0, 0, HALF, 24),
+    bx(0.42, 0.1, 0.3, metal('#c98a3c'), 6.2, 0.27, 0),
+    bx(0.42, 0.1, 0.3, metal('#c98a3c'), 6.2, -0.57, 0),
+    cy(0.08, 0.04, '#d43b3b', 6.05, 0.5, 0.42, 0, 0, HALF, 10)
+  );
+}
+function mkWheel() {
+  const spin = grp(cy(3.3, 2.6, '#1d1e21', 0, 0, 0, 0, 0, 0, 40), cy(2.2, 2.64, '#efc12f', 0, 0, 0, 0, 0, 0, 32), cy(0.55, 2.7, '#d6aa22', 0, 0, 0, 0, 0, 0, 14));
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; spin.add(cy(0.42, 2.67, '#8f6f12', Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35, 0, 0, 0, 12)); }
+  spin.add(bx(0.9, 2.66, 0.18, '#ffffff', 2.75, 0, 0));
+  const g = grp(spin); g.userData.spin = spin; return g;
+}
+/* yerel köken = kulak plakası merkezi */
+function mkCaster() {
+  return grp(bx(2.5, 0.15, 0.85, '#3b3e44', 0, 0, 0), cy(0.82, 0.5, '#3b3e44', 0, -0.25, 0, 0, 0, 0, 24),
+    mesh(new THREE.SphereGeometry(0.75, 24, 16), metal('#d3d7dc'), 0, -1.075, 0));
+}
+function mkBattery() {
+  const box = topBox(5.7, 1.6, 5.8, '#202225', (g, m, p) => {
+    for (const z of [-1.45, 0, 1.45]) trect(g, m, p, 0, z, 5.3, 0.04, '#34373c');
+    ttext(g, m, p, '4 × AA  6 V', -0.9, 0.0, 0.42, '#9aa0a8', 0);
+    ttext(g, m, p, 'ON', 2.3, -1.15, 0.26, '#cfd3d8', 0); ttext(g, m, p, 'OFF', 1.3, -1.15, 0.26, '#cfd3d8', 0);
+  }, 60);
+  const knob = bx(0.32, 0.24, 0.28, '#e9e7e1', 1.8, 0.92, -1.7);
+  const g = grp(box, bx(1.0, 0.1, 0.42, '#111214', 1.8, 0.82, -1.7), knob,
+    meshTube([[2.85, 0.1, -0.25], [3.25, 0.16, -0.27], [3.75, 0.2, -0.25]], '#d63a3a', 0.045),
+    meshTube([[2.85, 0.1, 0.25], [3.25, 0.16, 0.27], [3.75, 0.2, 0.25]], '#2a2a2a', 0.045));
+  g.userData.knob = knob;
+  return g;
+}
+function meshTube(pts, col, r) { return new THREE.Mesh(tubeGeo(pts, r), mat(col, { roughness: 0.45 })); }
+/* kullanıcının powerbank’ı (fotoğraftaki): ≈ 10,5 × 6,7 × 1,7 cm; üstte kablosuz şarj yüzeyi,
+   +x kısa kenarında USB-A (turuncu), USB-C ve gösterge */
+function mkPowerBank() {
+  const body = topBox(10.5, 1.7, 6.7, '#232529', (g, m, p) => { ttext(g, m, p, 'Powerbank', -2.8, 0, 0.5, '#8d939b', 0); }, 50);
+  const g = grp(body, cy(2.3, 0.04, '#2d3036', -0.6, 0.87, 0, 0, 0, 0, 40),
+    bx(0.12, 0.45, 1.25, metal('#c9ccd1'), 5.28, 0, 2.0), bx(0.06, 0.3, 1.0, '#e8862f', 5.3, 0, 2.0),
+    bx(0.12, 0.28, 0.85, metal('#c9ccd1'), 5.28, 0, 0.7), bx(0.08, 0.5, 1.6, '#121315', 5.27, 0, -1.0));
+  for (let i = 0; i < 4; i++) g.add(bx(0.05, 0.12, 0.2, LEDMAT.pb, 5.32, 0, -1.6 + i * 0.4));
+  return g;
+}
+const LEDMAT = {};
+function initLedMats() {
+  const mk = (off, on) => { const m = new THREE.MeshStandardMaterial({ color: off, roughness: 0.4, emissive: 0x000000 }); m.userData.on = on; return m; };
+  LEDMAT.ky = mk('#5a1414', 0xff3b2f); LEDMAT.enc = mk('#5a1414', 0xff3b2f); LEDMAT.gy = mk('#5a1414', 0xff4433);
+  LEDMAT.pb = mk('#1d2d4a', 0x3d8bff); LEDMAT.pi = mk('#14401f', 0x35e06a); LEDMAT.pico = mk('#14401f', 0x35e06a);
+  LEDMAT.tb = mk('#5a1414', 0xff3b2f);
+}
+function setLed(k, on) { const m = LEDMAT[k]; if (m) m.emissive.setHex(on ? m.userData.on : 0x000000); }
+
+/* tek akrilik plaka (kullanıcının fotoğrafındaki gibi): ön ve arka köşeler yuvarlak, yanlarda teker boşlukları.
+   Şekil düzlemi (sx, sy) = dünya (x, z); kalınlık y yönünde, merkez y = 0. */
+/* berrak akrilik: yüzler çok saydam, kesim kenarları daha belirgin (gerçek plakadaki gibi) */
+const PLATE_MAT = () => mat('#cfe6ea', { roughness: 0.12, transparent: true, opacity: 0.5, depthWrite: false });
+const PLATE_FACE = () => mat('#d6ecef', { roughness: 0.08, transparent: true, opacity: 0.22, depthWrite: false });
+const PLATE_EDGE = () => mat('#8fc3cb', { roughness: 0.2, transparent: true, opacity: 0.8 });
+/* ön uç tek bir yay (merkez FCX, yarıçap FR); arka uç düz, köşeleri yuvarlak; yanlarda tutucu boşlukları */
+const FCX = 0.3, FR = 9.7, FA = Math.asin(6.5 / FR);
+function plateOutline() {
+  const s = new THREE.Shape();
+  s.moveTo(FCX + FR * Math.cos(FA), -6.5);
+  s.absarc(FCX, 0, FR, -FA, FA, false);
+  s.lineTo(-0.9, 6.5); s.lineTo(-0.9, 5.3); s.lineTo(-8.0, 5.3); s.lineTo(-8.0, 6.5);
+  s.absarc(-8.0, 4.5, 2.0, HALF, Math.PI, false);
+  s.lineTo(-10, -4.5);
+  s.absarc(-8.0, -4.5, 2.0, Math.PI, 1.5 * Math.PI, false);
+  s.lineTo(-8.0, -5.3); s.lineTo(-0.9, -5.3); s.lineTo(-0.9, -6.5);
+  return s;
+}
+function rectH(x, z, w, d) { const p = new THREE.Path(); p.moveTo(x - w / 2, z - d / 2); p.lineTo(x + w / 2, z - d / 2); p.lineTo(x + w / 2, z + d / 2); p.lineTo(x - w / 2, z + d / 2); p.lineTo(x - w / 2, z - d / 2); return p; }
+function circH(x, z, r) { const p = new THREE.Path(); p.absarc(x, z, r, 0, Math.PI * 2, false); return p; }
+function crossH(x, z, a, b) {
+  const p = new THREE.Path(), h = b / 2, L = a / 2;
+  p.moveTo(x - h, z - L); p.lineTo(x + h, z - L); p.lineTo(x + h, z - h); p.lineTo(x + L, z - h); p.lineTo(x + L, z + h); p.lineTo(x + h, z + h);
+  p.lineTo(x + h, z + L); p.lineTo(x - h, z + L); p.lineTo(x - h, z + h); p.lineTo(x - L, z + h); p.lineTo(x - L, z - h); p.lineTo(x - h, z - h); p.lineTo(x - h, z - L);
+  return p;
+}
+function plateGeo(holes, depth) {
+  const s = plateOutline();
+  if (holes) for (const h of holes) s.holes.push(h);
+  let g;
+  try { g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 12 }); g.rotateX(HALF); }
+  catch (err) { console.warn('plaka şekli çizilemedi, düz kutu kullanılıyor', err); g = new THREE.BoxGeometry(20, depth, 13); g.translate(0, -depth / 2, 0); g.userData = { box: true }; }
+  g.translate(0, depth / 2, 0);
+  return g;
+}
+const mkPlate = holes => { const g = plateGeo(holes, 0.3); return grp(new THREE.Mesh(g, g.userData && g.userData.box ? PLATE_MAT() : [PLATE_FACE(), PLATE_EDGE()])); };
+const mkPaper = () => grp(new THREE.Mesh(plateGeo(null, 0.02), mat('#e3d7bd')));
+/* breadboard: orta (30 sütun, raylı) veya mini (17 sütun) */
+const ROW = { a: -1.397, b: -1.143, c: -0.889, d: -0.635, e: -0.381, f: 0.381, g: 0.635, h: 0.889, i: 1.143, j: 1.397, rp: -2.0, rn: -2.254, fp: 2.0, fn: 2.254 };
+function mkBB(mini, nc) {
+  const cols = mini ? 17 : (nc || 30), w = mini ? 3.5 : 5.3, d = mini ? 4.6 : (cols - 1) * P + 0.934, z0 = mini ? -2.032 : -(cols - 1) * P / 2;
+  const zc = c => z0 + (c - 1) * P;
+  return topBox(w, 0.85, d, '#f1f0eb', (g, m, p) => {
+    trect(g, m, p, 0, 0, 0.42, d, '#dddbd2');
+    const hole = (x, z) => trect(g, m, p, x, z, 0.09, 0.09, '#3b3c40');
+    for (let c = 1; c <= cols; c++) for (const r of 'abcdefghij') hole(ROW[r], zc(c));
+    if (!mini) {
+      for (const r of ['rp', 'rn', 'fp', 'fn']) for (let c = 1; c <= cols; c++) hole(ROW[r], zc(c));
+      trect(g, m, p, -1.84, 0, 0.035, d - 0.5, '#d23b3b'); trect(g, m, p, -2.43, 0, 0.035, d - 0.5, '#2f63c8');
+      trect(g, m, p, 1.84, 0, 0.035, d - 0.5, '#d23b3b'); trect(g, m, p, 2.43, 0, 0.035, d - 0.5, '#2f63c8');
+      for (const [x, s] of [[-2.0, '+'], [-2.254, '−'], [2.0, '+'], [2.254, '−']]) { ttext(g, m, p, s, x, zc(1) - 0.3, 0.2, '#555'); ttext(g, m, p, s, x, zc(cols) + 0.3, 0.2, '#555'); }
+    }
+    for (const r of 'abcdefghij') { ttext(g, m, p, r, ROW[r], zc(1) - 0.3, 0.17, '#6b6d73'); ttext(g, m, p, r, ROW[r], zc(cols) + 0.3, 0.17, '#6b6d73'); }
+    for (let c = 1; c <= cols; c++) if (c === 1 || c % 5 === 0 || c === cols) { ttext(g, m, p, String(c), -1.66, zc(c), 0.15, '#6b6d73'); ttext(g, m, p, String(c), 1.66, zc(c), 0.15, '#6b6d73'); }
+  }, mini ? 150 : cols > 30 ? 105 : 130);
+}
+
+/* Pico WH: yerel z boyunca uzun; pin 1..20 x = -0.889, pin 21..40 x = +0.889 */
+const picoPin = k => k <= 20 ? [-0.889, -2.413 + (k - 1) * P] : [0.889, -2.413 + (40 - k) * P];
+const PICO_LBL = { 1: 'GP0', 2: 'GP1', 3: 'GND', 4: 'GP2', 5: 'GP3', 6: 'GP4', 7: 'GP5', 11: 'GP8', 12: 'GP9', 14: 'GP10', 15: 'GP11', 16: 'GP12', 17: 'GP13', 18: 'GND', 19: 'GP14', 21: 'GP16', 22: 'GP17', 23: 'GND', 24: 'GP18', 25: 'GP19', 26: 'GP20', 27: 'GP21', 29: 'GP22', 36: '3V3', 38: 'GND', 39: 'VSYS', 40: 'VBUS' };
+function mkPico() {
+  const board = topBox(2.1, 0.1, 5.1, '#1f7d40', (g, m, p) => {
+    for (let k = 1; k <= 40; k++) { const q = picoPin(k); tcirc(g, m, p, q[0], q[1], 0.075, '#d8b04a'); tcirc(g, m, p, q[0], q[1], 0.03, '#2a2a2a'); }
+    for (const k in PICO_LBL) { const q = picoPin(+k); ttext(g, m, p, PICO_LBL[k], q[0] < 0 ? -0.72 : 0.72, q[1], 0.085, '#f2f2ee', 0, q[0] < 0 ? 'left' : 'right', 600); }
+    ttext(g, m, p, '1', -0.6, -2.62, 0.12, '#ffffff', 0); ttext(g, m, p, '40', 0.55, -2.62, 0.12, '#ffffff', 0);
+    ttext(g, m, p, 'Pico W', 0.05, 0.9, 0.22, '#e8efe8');
+  }, 170);
+  const pins = []; for (let k = 1; k <= 40; k++) pins.push(picoPin(k));
+  const led = bx(0.12, 0.05, 0.08, LEDMAT.pico, -0.45, 0.075, -1.95);
+  return grp(board, headerDown(pins), bx(0.8, 0.3, 0.6, metal('#c9ccd1'), 0, 0.2, -2.42),
+    bx(0.7, 0.08, 0.7, '#1c1d20', 0, 0.09, 0.1), bx(1.05, 0.14, 1.15, metal('#bfc3c8'), 0, 0.12, 1.65),
+    bx(0.34, 0.16, 0.34, '#f2f2ee', -0.45, 0.13, -1.35), led);
+}
+/* Pi Zero 2 W: yerel x boyunca uzun; GPIO başlığı +z kenarında */
+const piPin = n => { const k = Math.ceil(n / 2); return [-2.423 + (k - 1) * P, n % 2 === 0 ? 1.28 : 1.026]; };
+function mkPi() {
+  const board = topBox(6.5, 0.12, 3.0, '#1f7d40', (g, m, p) => {
+    ttext(g, m, p, 'Raspberry Pi Zero 2 W', -0.6, -0.55, 0.26, '#e8efe8', 0);
+    for (const [x, z] of [[-2.95, -1.2], [2.95, -1.2], [-2.95, 1.2], [2.95, 1.2]]) { tcirc(g, m, p, x, z, 0.2, '#d8b04a'); tcirc(g, m, p, x, z, 0.12, '#1a1a1a'); }
+    ttext(g, m, p, 'PWR IN', 2.15, -0.75, 0.13, '#f2f2ee', 0); ttext(g, m, p, 'USB', 0.85, -0.75, 0.13, '#f2f2ee', 0);
+    ttext(g, m, p, '1', -2.62, 0.82, 0.13, '#ffffff', 0);
+  }, 80);
+  const pins = []; for (let n = 1; n <= 40; n++) pins.push(piPin(n));
+  const led = bx(0.12, 0.06, 0.1, LEDMAT.pi, 2.95, 0.09, -0.75);
+  return grp(board, headerUp(pins, 0.06), bx(1.2, 0.13, 1.15, metal('#c4c8cd'), -2.75, 0.125, -0.3),
+    bx(1.15, 0.12, 1.15, metal('#b9bdc2'), -0.3, 0.12, -0.15),
+    bx(0.75, 0.28, 0.55, metal('#c9ccd1'), 2.15, 0.2, -1.22), bx(0.75, 0.28, 0.55, metal('#c9ccd1'), 0.85, 0.2, -1.22),
+    bx(1.1, 0.33, 0.75, metal('#c9ccd1'), -1.6, 0.22, -1.12), led);
+}
+/* TB6612FNG: arka sıra x = -0.762, ön sıra x = +0.762, z = (k-4.5)·P */
+const TBL_R = ['PWMA', 'AIN2', 'AIN1', 'STBY', 'BIN1', 'BIN2', 'PWMB', 'GND'];
+const TBL_F = ['VM', 'VCC', 'GND', 'AO1', 'AO2', 'BO2', 'BO1', 'GND'];
+const tbZ = k => (k - 3.5) * P;  // k: 0..7
+function tbBoard() {
+  const b = topBox(2.0, 0.12, 2.1, '#b8282e', (g, m, p) => {
+    for (let k = 0; k < 8; k++) {
+      tcirc(g, m, p, -0.762, tbZ(k), 0.075, '#d8b04a'); tcirc(g, m, p, 0.762, tbZ(k), 0.075, '#d8b04a');
+      ttext(g, m, p, TBL_R[k], -0.64, tbZ(k), 0.085, '#ffffff', 0, 'left'); ttext(g, m, p, TBL_F[k], 0.64, tbZ(k), 0.085, '#ffffff', 0, 'right');
+    }
+  }, 170);
+  return grp(b, bx(0.5, 0.1, 0.45, '#1b1c1f', 0, 0.11, 0), bx(0.2, 0.12, 0.3, '#c9a35a', 0.1, 0.11, 0.6), bx(0.2, 0.12, 0.3, '#c9a35a', 0.1, 0.11, -0.6));
+}
+function tbPins() { const a = []; for (let k = 0; k < 8; k++) { a.push([-0.762, tbZ(k)]); a.push([0.762, tbZ(k)]); } return a; }
+/* GY-87: pinler x = +0.72 boyunca, z = (k-3.5)·P, k: 0..7 */
+const GY87_L = ['VCC_IN', '3.3V', 'GND', 'SCL', 'SDA', 'FSYNC', 'INTA', 'DRDY'];
+function gy87Board() {
+  const b = topBox(1.7, 0.12, 2.2, '#1f4f9a', (g, m, p) => {
+    for (let k = 0; k < 8; k++) { const z = (k - 3.5) * P; tcirc(g, m, p, 0.72, z, 0.075, '#d8b04a'); ttext(g, m, p, GY87_L[k], 0.58, z, 0.075, '#ffffff', 0, 'right'); }
+    ttext(g, m, p, 'GY-87', -0.55, 0.45, 0.16, '#cfe0ff'); ttext(g, m, p, 'X→', -0.62, -0.62, 0.12, '#ffffff', 0); ttext(g, m, p, 'Y↑', -0.62, -0.88, 0.12, '#ffffff', 0);
+  }, 170);
+  const led = bx(0.1, 0.05, 0.08, LEDMAT.gy, -0.1, 0.085, 0.9);
+  return grp(b, bx(0.42, 0.1, 0.42, '#1b1c1f', -0.15, 0.11, -0.25), bx(0.38, 0.12, 0.38, metal('#c4c8cd'), -0.35, 0.12, 0.45),
+    bx(0.3, 0.08, 0.3, '#1b1c1f', 0.15, 0.1, 0.55), led);
+}
+const gy87Pins = () => { const a = []; for (let k = 0; k < 8; k++) a.push([0.72, (k - 3.5) * P]); return a; };
+/* GY-53 (fotoğraftaki kart): gövde 15,6 × 15,6 mm, iki ucunda delikli kulak (toplam ≈ 23 mm).
+   Pin sıraları kulaklar doğrultusunda (yerel z), aralarında 0,5 inç: A sırası x = −0,635 (VCC GND SCL SDA GPIO1 XSHUT),
+   B sırası x = +0,635 (VCC GND TX RX PWM PS). Ön yüz (+y): VL53L0X + yazılar; arka yüz (−y): STM32.
+   Ön yüze VCC’ler üstte (−z) olacak şekilde bakınca A solda, B sağda: kartın kendisi gibi. */
+const GY53_A = ['XSHUT', 'GPIO1', 'SDA', 'SCL', 'GND', 'VCC'];
+const GY53_B = ['PS', 'PWM', 'RX', 'TX', 'GND', 'VCC'];
+const G53X = 0.635, G53_HL = 0.78 + 0.38;      // sıranın x’i; gövde yarısı + kulak boyu
+const g53Z = k => (2.5 - k) * P;  // k: 0..5 (5 = VCC)
+function gy53Board() {
+  const BLUE = '#2a5aa8';
+  const b = topBox(1.56, 0.12, 1.56, BLUE, (g, m, p) => {
+    for (let k = 0; k < 6; k++) {
+      tcirc(g, m, p, -G53X, g53Z(k), 0.075, '#d8b04a'); tcirc(g, m, p, G53X, g53Z(k), 0.075, '#d8b04a');
+      ttext(g, m, p, GY53_A[k], -G53X + 0.17, g53Z(k), 0.08, '#ffffff', 0, 'left'); ttext(g, m, p, GY53_B[k], G53X - 0.17, g53Z(k), 0.08, '#ffffff', 0, 'right');
+    }
+  }, 190);
+  const ear = s => grp(bx(0.62, 0.12, 0.38, BLUE, 0, 0, s * 0.97),
+    cy(0.17, 0.124, metal('#d8b04a'), 0, 0, s * 0.97, 0, 0, 0, 16), cy(0.12, 0.128, '#101214', 0, 0, s * 0.97, 0, 0, 0, 16));
+  return grp(b, ear(1), ear(-1),
+    bx(0.24, 0.1, 0.44, '#141416', 0, 0.11, 0),            // VL53L0X (ön yüz, uzun kenarı sıralara paralel)
+    bx(0.07, 0.05, 0.12, '#c9a46a', 0.22, 0.085, 0.12),    // küçük kondansatör
+    bx(0.45, 0.08, 0.45, '#1b1c1f', 0, -0.1, 0.18),        // STM32 (arka yüz)
+    bx(0.3, 0.07, 0.16, '#1b1c1f', 0.12, -0.095, -0.45),   // regülatör
+    bx(0.1, 0.05, 0.18, '#c9a46a', -0.25, -0.085, -0.42), bx(0.1, 0.05, 0.18, '#c9a46a', -0.25, -0.085, -0.1));
+}
+function gy53Pins() { const a = []; for (let k = 0; k < 6; k++) { a.push([-G53X, g53Z(k)]); a.push([G53X, g53Z(k)]); } return a; }
+/* GY-53 başlığı (sizin kartınızdaki gibi): plastik ÖN yüzde (sensör tarafı), uzun uçlar sensörle aynı yöne (+y);
+   kısa uçlar arka yüzden çıkar ve orada lehimlenir */
+function headerFront(pts) {
+  const pl = [], pn = [];
+  for (const q of pts) { pl.push([q[0], 0.185, q[1], 0.25, 0.25, 0.25]); pn.push([q[0], 0.35, q[1], 0.064, 1.1, 0.064]); }
+  return grp(new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD()));
+}
+/* KY-033: kart 2.4 × 1.1; pinler yerel x = -1.1 (yukarı), TCRT5000 x = +0.65 (aşağı) */
+/* çizgi sensörü (fotoğraftaki kart): yerel köken = LED ucundaki montaj deliği; +x dışarı (LED ucu), −x içeri.
+   Bütün parçalar kartın alt yüzünde (robot dik dururken yere bakar); 3 pinli dik açılı başlık iç uçta, içe doğru.
+   Pin sırası kartın yazısıyla aynı: S – V+ – G; ortadaki pin besleme (V+), sinyal değil. */
+function mkKY033(n) {
+  const b = topBox(3.1, 0.16, 1.3, '#1b1c1f', (g, m, p) => {
+    tcirc(g, m, p, 0.55, 0, 0.17, '#c9a35a', 0.04);
+    ttext(g, m, p, 'G', -1.35, -P, 0.09, '#f2f2ee', 0); ttext(g, m, p, 'V+', -1.35, 0, 0.09, '#f2f2ee', 0); ttext(g, m, p, 'S', -1.35, P, 0.09, '#f2f2ee', 0);
+    ttext(g, m, p, 'TCRT5000', -0.35, -0.42, 0.1, '#8b9098', 0);
+  }, 150);
+  b.position.x = -0.55;
+  const pl = [], pn = [];
+  for (let k = 0; k < 3; k++) { const z = (k - 1) * P; pl.push([-1.95, -0.2, z, 0.25, 0.25, 0.25]); pn.push([-2.25, -0.2, z, 0.75, 0.064, 0.064]); }
+  return grp(b, new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD()),
+    cy(0.15, 0.6, '#2b45c9', 0.6, -0.53, -0.22, 0, 0, 0, 12), cy(0.15, 0.6, '#0d0d0f', 0.6, -0.53, 0.22, 0, 0, 0, 12),
+    bx(0.5, 0.32, 0.5, '#2f63c8', -0.55, -0.24, 0.1), cy(0.19, 0.05, '#f2f2ee', -0.55, -0.42, 0.1, 0, 0, 0, 14),
+    bx(0.1, 0.06, 0.1, LEDMAT.ky, -1.3, -0.11, 0.4));
+}
+/* hız sensörü (LM393, U yarıklı): köken = yarık merkezi; kart +z yönüne uzanır, pinler aşağı */
+/* hız sensörü (fotoğraftaki gibi dik): yerel köken = U yarığın ortası (diskin üst kenarı);
+   kart diskin önünde (+x) dikey durur, 4 pinli dik açılı başlık alt uçta, arkaya (−x) bakar */
+function mkEnc() {
+  const pl = [], pn = [];
+  for (let k = 0; k < 4; k++) { const z = (k - 1.5) * P; pl.push([0.42, -2.45, z, 0.25, 0.25, 0.25]); pn.push([0.05, -2.45, z, 0.75, 0.064, 0.064]); }
+  return grp(bx(0.9, 0.3, 0.9, '#141416', 0, 0.15, 0), bx(0.9, 0.7, 0.22, '#141416', 0, -0.35, -0.3), bx(0.9, 0.7, 0.22, '#141416', 0, -0.35, 0.3),
+    bx(0.12, 3.0, 1.4, '#1b1c1f', 0.55, -1.2, 0),
+    new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD()),
+    bx(0.08, 0.12, 0.1, LEDMAT.enc, 0.64, -1.9, 0.45));
+}
+/* buzzer modülü: pinler yerel x = -0.55, z = (k-1)·P, aşağı */
+function mkBuzzer() {
+  const b = topBox(1.5, 0.12, 1.3, '#1b1c1f', (g, m, p) => {
+    ttext(g, m, p, 'VCC', -0.42, -P, 0.075, '#f2f2ee', 0, 'left'); ttext(g, m, p, 'I/O', -0.42, 0, 0.075, '#f2f2ee', 0, 'left'); ttext(g, m, p, 'GND', -0.42, P, 0.075, '#f2f2ee', 0, 'left');
+  }, 170);
+  return grp(b, headerDown([[-0.55, -P], [-0.55, 0], [-0.55, P]]), cy(0.55, 0.8, '#141416', 0.25, 0.46, 0, 0, 0, 0, 24), cy(0.2, 0.02, '#f2f2ee', 0.25, 0.87, 0, 0, 0, 0, 16));
+}
+/* M3 vida: köken = başın altı; şaft yerel -y */
+function mkScrew(len) { return grp(cy(0.27, 0.2, metal('#a3a9b0'), 0, 0.1, 0, 0, 0, 0, 16), bx(0.4, 0.04, 0.06, '#5b6066', 0, 0.21, 0), bx(0.06, 0.04, 0.4, '#5b6066', 0, 0.21, 0), cy(0.14, len, metal('#9aa0a7'), 0, -len / 2, 0, 0, 0, 0, 10)); }
+function mkNut() { return grp(cy(0.32, 0.24, metal('#a7adb4'), 0, 0, 0, 0, 0, 0, 6), cy(0.15, 0.25, '#4a4e54', 0, 0, 0, 0, 0, 0, 10)); }
+/* dişi-erkek aralayıcı: köken = üst yüz, gövde aşağı */
+function mkStandoff(len) { return grp(cy(0.28, len, metal('#c9a227'), 0, -len / 2, 0, 0, 0, 0, 6), cy(0.13, 0.6, metal('#c9a227'), 0, -len - 0.3, 0, 0, 0, 0, 10)); }
+function mkSpacer(len) { return grp(cy(0.25, len, metal('#c9a227'), 0, 0, 0, 0, 0, 0, 6)); }
+/* motor tutucusu: dik duran hali (köken merkez, dil üstte) ve masadaki yatık hali */
+function mkBracket() { return grp(bx(1.1, 3.0, 0.3, PLATE_MAT(), 0, 0, 0), bx(0.6, 0.35, 0.3, PLATE_MAT(), 0, 1.675, 0)); }
+function mkBracketFlat() { return grp(bx(3.0, 0.3, 1.0, PLATE_MAT(), 0, 0, 0), bx(0.35, 0.3, 0.55, PLATE_MAT(), 1.675, 0, 0)); }
+function mkZip(r) { return grp(mesh(new THREE.TorusGeometry(r, 0.04, 6, 40), '#ecebe6', 0, 0, 0, 0, HALF, 0), bx(0.12, 0.2, 0.22, '#ecebe6', 0, r + 0.08, 0)); }
+function mkDisc() {
+  const t = ctex(1.6, 1.6, 160, (g, m, p, W) => {
+    g.fillStyle = '#141416'; g.beginPath(); g.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 20; i++) { g.save(); g.translate(W / 2, W / 2); g.rotate(i * Math.PI / 10); g.fillRect(-0.05 * p, 0.42 * p, 0.1 * p, 0.3 * p); g.restore(); }
+    g.beginPath(); g.arc(W / 2, W / 2, 0.14 * p, 0, Math.PI * 2); g.fill();
+  });
+  const face = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, roughness: 0.5 });
+  return grp(new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.1, 32), [mat('#141416'), face, face]));
+}
+/* 100 nF: motor yerel koordinatlarında, bacaklar tablara */
+function mkCapacitor() {
+  return grp(cy(0.22, 0.1, '#d9822b', 6.95, -0.15, 0, 0, 0, HALF, 18),
+    rod([6.9, -0.08, 0], [6.28, 0.27, 0], 0.022, metal('#c9ccd1')), rod([6.9, -0.22, 0], [6.28, -0.57, 0], 0.022, metal('#c9ccd1')));
+}
+function mkCapTrim() { return grp(rod([6.26, 0.27, 0], [5.95, 0.4, 0], 0.022, metal('#c9ccd1')), rod([6.26, -0.57, 0], [5.95, -0.7, 0], 0.022, metal('#c9ccd1'))); }
+/* diyot: anot +x ucunda, katot (gri bant) -x ucunda; bacaklar aşağı; hs = bacaklar arası yarım mesafe */
+function mkDiode(hs) {
+  hs = hs || 0.3015;
+  return grp(cy(0.135, 0.5, '#1d1e21', 0, 0, 0, 0, 0, HALF, 14), cy(0.14, 0.07, '#c9ccd1', -0.17, 0, 0, 0, 0, HALF, 14),
+    rod([0.25, 0, 0], [hs, 0, 0], 0.025, metal('#c9ccd1')), rod([hs, 0, 0], [hs, -0.85, 0], 0.025, metal('#c9ccd1')),
+    rod([-0.25, 0, 0], [-hs, 0, 0], 0.025, metal('#c9ccd1')), rod([-hs, 0, 0], [-hs, -0.85, 0], 0.025, metal('#c9ccd1')));
+}
+function mkSD() { return topBox(1.5, 0.1, 1.1, '#24324a', (g, m, p) => { ttext(g, m, p, '64GB', 0.15, 0, 0.3, '#d9e1ee', 0); }, 80); }
+function mkTapeBand(len, r) { return cy(r || 0.11, len, '#151618', 0, 0, 0, 0, 0, HALF, 12); }
+function mkFoam(w, d) { return bx(w, 0.3, d, '#f2f0ea'); }
+/* powerbank’ı plakaya bağlayan kablo bağı: üstten geçer, iki yanda plakaya iner */
+function mkStrap() { return grp(bx(7.0, 0.04, 0.5, '#ecebe6', 0, 0.9, 0), bx(0.04, 1.9, 0.5, '#ecebe6', 3.42, -0.03, 0), bx(0.04, 1.9, 0.5, '#ecebe6', -3.42, -0.03, 0)); }
+function mkRuler() {
+  return grp(topBox(0.12, 0.02, 6.0, '#e9e4d2', (g, m, p) => {
+    for (let i = 0; i <= 60; i++) trect(g, m, p, i % 10 === 0 ? 0.03 : 0.045, -3 + i * 0.1, i % 10 === 0 ? 0.06 : i % 5 === 0 ? 0.045 : 0.03, 0.006, '#2a2a2a');
+  }, 120));
+}
+function mkTapeLabel(text, col, len) {
+  return topBox(0.24, 0.02, len, col, (g, m, p) => { ttext(g, m, p, text, 0, 0, 0.13, '#16181b'); }, 220);
+}
+function mkSticker(text) { return topBox(0.5, 0.02, 0.55, '#f6f3ea', (g, m, p) => { ttext(g, m, p, text, 0, 0, 0.26, '#16181b', 0); }, 160); }
+
+/* ---- aletler: uç noktası yerel kökende ---- */
+function mkIron() {
+  return grp(cy(0.09, 0.9, metal('#bfc3c8'), 0, 0.45, 0, 0, 0, 0, 12, 0.018), cy(0.1, 3.0, metal('#d3d6da'), 0, 2.4, 0, 0, 0, 0, 12),
+    cy(0.36, 4.0, '#2f63c8', 0, 5.9, 0, 0, 0, 0, 16), cy(0.3, 0.5, '#e2671f', 0, 3.9, 0, 0, 0, 0, 16), cy(0.07, 3.0, '#1d1e21', 0, 9.3, 0, 0, 0, 0, 8));
+}
+function mkCutter() {
+  return grp(cy(0.16, 1.0, metal('#c6c9ce'), -0.15, 0.5, 0, 0, 0, 0.2, 10, 0.03), cy(0.16, 1.0, metal('#c6c9ce'), 0.15, 0.5, 0, 0, 0, -0.2, 10, 0.03),
+    cy(0.22, 3.6, '#d23b3b', -0.55, 2.8, 0, 0, 0, 0.18, 12), cy(0.22, 3.6, '#d23b3b', 0.55, 2.8, 0, 0, 0, -0.18, 12));
+}
+function mkDriver() { return grp(cy(0.07, 3.2, metal('#c6c9ce'), 0, 1.6, 0, 0, 0, 0, 10, 0.03), cy(0.34, 2.6, '#d23b3b', 0, 4.5, 0, 0, 0, 0, 16), cy(0.3, 0.9, '#1d1e21', 0, 3.4, 0, 0, 0, 0, 16)); }
+function mkProbe(col) { return grp(cy(0.03, 0.8, metal('#d3d6da'), 0, 0.4, 0, 0, 0, 0, 8, 0.01), cy(0.18, 3.0, col, 0, 2.3, 0, 0, 0, 0, 12)); }
+
+/* ---- masa üstü süs grupları ---- */
+function mkBowl() {
+  const g = grp(cy(2.0, 0.5, '#d9d6cf', 0, 0.25, 0, 0, 0, 0, 28, 2.3), cy(1.85, 0.06, '#bdb9b0', 0, 0.48, 0, 0, 0, 0, 28));
+  const pts = [[-0.8, 0.3], [0.5, -0.6], [0.9, 0.7], [-0.4, -1.0], [0.1, 0.2], [-1.2, -0.3], [1.2, -0.1]];
+  pts.forEach((q, i) => { const s = i % 2 ? mkNut() : mkScrew(0.8); s.position.set(q[0], 0.68, q[1]); s.rotation.set(i % 2 ? 0 : HALF, i, 0); g.add(s); });
+  return g;
+}
+function mkTapeRoll(col) { return grp(cy(1.4, 1.2, col || '#141517', 0, 0.6, 0, 0, 0, 0, 28), cy(0.95, 1.22, '#e9e3d4', 0, 0.6, 0, 0, 0, 0, 24)); }
+function mkJumperBundle(fm) {
+  const cols = ['#d63a3a', '#2a2a2a', '#e8c12f', '#2f9e55', '#2f6fd6', '#e8862f', '#e9e9e9', '#8a4fd1'];
+  const g = grp();
+  cols.forEach((c, i) => {
+    const z = (i - 3.5) * 0.3, pts = [[-2.6, 0.1, z], [-1, 0.12, z + 0.15], [1, 0.12, z - 0.1], [2.6, 0.1, z]];
+    g.add(meshTube(pts, c, 0.07));
+    const a = capMesh(fm ? 'F' : 'M'), b = capMesh('M');
+    placeCap(a, pts[0], pts[1]); placeCap(b, pts[3], pts[2]); g.add(a, b);
+  });
+  return g;
+}
+function mkZipBundle() { const g = grp(); for (let i = 0; i < 6; i++) g.add(bx(4.5, 0.05, 0.14, '#ecebe6', 0, 0.03 + i * 0.05, (i - 2.5) * 0.18, 0, 0.05 * i, 0)); return g; }
+function mkUsbCoil() { const g = grp(mesh(new THREE.TorusGeometry(1.4, 0.12, 8, 32), '#1d1e21', 0, 0.12, 0, HALF, 0, 0)); const a = capMesh('A'); a.position.set(1.9, 0.3, 0.4); a.rotation.set(0, 0, -HALF); const u = capMesh('U'); u.position.set(1.9, 0.25, -0.6); u.rotation.set(0, 0, -HALF); g.add(a, u); return g; }
+function mkStandoffSet() {
+  const g = grp();
+  for (let i = 0; i < 6; i++) { const s = mkStandoff(2.5); s.rotation.set(0, 0, HALF); s.position.set(-1.6, 0.3, (i - 2.5) * 0.7); g.add(s); }
+  for (let i = 0; i < 6; i++) { const s = mkStandoff(1.0); s.rotation.set(0, 0, HALF); s.position.set(2.0, 0.3, (i - 2.5) * 0.7); g.add(s); }
+  return g;
+}
+function mkFoamPad() { return bx(2.6, 0.5, 5.6, '#2d3035'); }
+
+/* ================= SAHNE: PARÇALAR, ANAHTAR KARELER, ALET YOLLARI ================= */
+const PARTS = [], PID = {}, TRACK = {}, NOTES = {};
+let ground, tray;
+
+function part(id, obj, o) {
+  o = o || {};
+  if (PID[id]) throw new Error('Tekrarlanan parça: ' + id);
+  const parent = o.parent ? (typeof o.parent === 'string' ? PID[o.parent].obj : o.parent) : scene;
+  parent.add(obj);
+  const p = {
+    id, obj, name: o.name || '', major: !!o.major, lh: o.lh || 0,
+    ai: si(o.appear || '0.1'), vi: o.vanish ? si(o.vanish) : 1e9,
+    p0: [obj.position.x, obj.position.y, obj.position.z], q0: obj.quaternion.clone(),
+    keys: [], enter: o.enter || null, ed: o.ed || 0, et: o.et === undefined ? 0.7 : o.et, eo: o.eo || [0, 3, 0],
+    exit: o.exit || null, xd: o.xd || 0, xt: o.xt === undefined ? 0.7 : o.xt, xo: o.xo || [0, 4, 0], w: null, hd: null
+  };
+  for (const k of (o.keys || [])) addKey(p, k);
+  obj.traverse(m => { m.userData.pid = id; });
+  PARTS.push(p); PID[id] = p;
+  return p;
+}
+function addKey(p, k) {
+  const q = k.r ? new THREE.Quaternion().setFromEuler(new THREE.Euler(k.r[0], k.r[1], k.r[2])) : null;
+  p.keys.push({ si: si(k.s), p: k.p || null, q, a: k.a || 'fly', d: k.d || 0, t: k.t === undefined ? 1.2 : k.t, from: k.from || null, lift: k.lift === undefined ? null : k.lift, turns: k.turns || 4 });
+  p.keys.sort((a, b) => a.si - b.si || a.d - b.d);
+}
+const track = (sid, tool, path) => { const k = si(sid); (TRACK[k] = TRACK[k] || []).push({ tool, path }); };
+const note = (sid, at, tx, a, b) => { const k = si(sid); (NOTES[k] = NOTES[k] || []).push({ at, tx, a: a || 0, b: b === undefined ? 1e9 : b }); };
+const dirOf = r => { const v = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(r[0], r[1], r[2])); return [v.x, v.y, v.z]; };
+
+/* vida: köken başın altında, baş yerel +y; dışarıdan dönerek girer */
+function screw(id, pos, rot, len, sid, d, t, name) {
+  const hd = dirOf(rot), from = add3(pos, mul3(hd, len + 0.5));
+  const p = part(id, place(mkScrew(len), pos, rot), {
+    appear: sid, enter: 'grow', ed: Math.max(0, d - 0.35), et: 0.3, name: name || ('M3×' + Math.round(len * 10) + ' vida'),
+    keys: [{ s: sid, p: pos, r: rot, a: 'screw', d, t: t || 0.6, from }]
+  });
+  p.hd = hd; return p;
+}
+function nut(id, pos, rot, sid, d, from, t) {
+  return part(id, place(mkNut(), pos, rot), {
+    appear: sid, enter: 'grow', ed: Math.max(0, d - 0.3), et: 0.25, name: 'M3 somun',
+    keys: [{ s: sid, p: pos, r: rot, a: 'screw', d, t: t || 0.5, from, turns: 3 }]
+  });
+}
+/* havya yolu: noktaları sırayla gezer; varış zamanlarını döndürür */
+function solder(sid, pts, t0, dwell, move) {
+  dwell = dwell || 0.7; move = move || 0.4;
+  const path = [], times = [];
+  let t = t0;
+  path.push({ t: t0 - 0.7, p: add3(pts[0], [1.3, 3.2, 1.3]) });
+  pts.forEach((q, i) => {
+    const tip = add3(q, [0.07, 0.06, 0.05]);
+    if (i > 0) {
+      const pr = path[path.length - 1];
+      if (len3(sub3(tip, pr.p)) > 1.0) path.push({ t: (pr.t + t) / 2, p: add3(lerp3(pr.p, tip, 0.5), [0, 1.1, 0]) });
+    }
+    path.push({ t, p: tip }); times.push(t);
+    path.push({ t: t + dwell, p: tip });
+    t += dwell + move;
+  });
+  path.push({ t: t - move + 0.7, p: add3(pts[pts.length - 1], [1.4, 3.4, 1.4]) });
+  track(sid, 'iron', path);
+  return times;
+}
+function driverTrack(sid, ids) {
+  const s = si(sid), path = [];
+  ids.forEach((id, n) => {
+    const p = PID[id], k = p.keys.find(q => q.si === s && q.a === 'screw'), hd = p.hd;
+    const head = u => add3(lerp3(k.from, k.p, ease(u)), mul3(hd, 0.22));
+    if (n === 0) path.push({ t: k.d - 0.7, p: add3(head(0), mul3(hd, 2.2)), q: k.q });
+    else { const pr = path[path.length - 1]; path.push({ t: (pr.t + k.d) / 2, p: add3(lerp3(pr.p, head(0), 0.5), mul3(hd, 1.2)), q: k.q }); }
+    for (const u of [0, 0.25, 0.5, 0.75, 1]) path.push({ t: k.d + u * k.t, p: head(u), q: k.q });
+  });
+  const L = path[path.length - 1], hd = PID[ids[ids.length - 1]].hd;
+  path.push({ t: L.t + 0.6, p: add3(L.p, mul3(hd, 2.4)), q: L.q });
+  track(sid, 'driver', path);
+}
+
+/* kablo: A yolu çizilerek gelir; isteğe bağlı morph ile başka adımda B yoluna geçer */
+function wire(id, pts, col, step, o) {
+  o = o || {};
+  const w = { A: pts, B: null, r: o.r || WIRE_R, gA: tubeGeo(pts, o.r), gB: null, mode: 'A', msi: 1e9, md: 0, mt: 1.2, tmp: null, rA: null, rB: null };
+  w.m = new THREE.Mesh(w.gA, mat(col, { roughness: 0.45 }));
+  w.ca = o.a ? capMesh(o.a) : null; w.cb = o.b ? capMesh(o.b) : null;
+  setCaps(w, pts);
+  if (o.morph) { w.B = o.morph.pts; w.gB = tubeGeo(o.morph.pts, o.r); w.msi = si(o.morph.s); w.md = o.morph.d || 0; w.mt = o.morph.t || 1.2; }
+  const p = part(id, grp(w.m, w.ca, w.cb), {
+    parent: o.parent, appear: step, enter: o.enter === undefined ? 'draw' : o.enter, ed: o.d || 0, et: o.t || 0.9,
+    vanish: o.vanish, exit: o.exit, xd: o.xd, xt: o.xt === undefined ? 0.001 : o.xt, xo: o.xo, name: o.name || 'Kablo'
+  });
+  p.w = w;
+  return p;
+}
+function setCaps(w, pts) { const n = pts.length; if (w.ca) placeCap(w.ca, pts[0], pts[1]); if (w.cb) placeCap(w.cb, pts[n - 1], pts[n - 2]); }
+
+/* ---- tek plaka: üst yüz y = 4.7; breadboard'lar bu yüzün üstünde ---- */
+const PTOP = 4.7;
+const BBX = 4.25, BBTOP = PTOP + 0.85, colZ = c => -3.683 + (c - 1) * P;
+const H = (c, r) => [BBX + ROW[r], BBTOP, colZ(c)];
+const JZ = -28, jcolZ = c => JZ - 3.683 + (c - 1) * P;
+const MBX = -1.55, MBZ = 0, mcolZ = c => MBZ - 2.032 + (c - 1) * P;
+const MH = (c, r) => [MBX + ROW[r], BBTOP, mcolZ(c)];
+/* masadaki test düzeni (1.10): 60 sütunluk uzun breadboard, önüne eklenmiş 30 sütunluk yarım breadboard.
+   İkisi de −90° döndürülmüş: sütunlar −x yönünde artar (1. sütun sağda), a sırası arkada (−z). */
+const TCX = -19, TCZ = -24.5, TTOP = 0.85, zcL = c => -(59 * P) / 2 + (c - 1) * P, zcH = c => -(29 * P) / 2 + (c - 1) * P;
+const HX0 = TCX - zcL(20), HZ0 = TCZ + 5.35;
+const TL = (lx, y, lz) => [TCX - lz, y, TCZ + lx], THl = (lx, y, lz) => [HX0 - lz, y, HZ0 + lx];
+const LH = (c, r) => TL(ROW[r], TTOP, zcL(c)), HH = (c, r) => THl(ROW[r], TTOP, zcH(c));
+const PICO_T = TL(0, TTOP + 0.3, zcL(1) + 9.5 * P), TB_T = THl(0.127, TTOP + 0.31, zcH(12) + 3.5 * P), G87_T = TL(ROW.j + 0.72, TTOP + 0.31, zcL(53) + 3.5 * P);
+const hole = h => [[h[0], h[1] + 1.65, h[2]], [h[0], h[1] + 1.1, h[2]]];
+const pinStart = (tip, d) => [add3(tip, mul3(d, 0.8)), add3(tip, mul3(d, 1.3))];
+function arc(p0, p1, ht, n) {
+  const out = [];
+  for (let i = 1; i < n; i++) { const u = i / n, q = lerp3(p0, p1, u); out.push([q[0], q[1] + Math.max(0, ht - q[1]) * Math.pow(Math.sin(Math.PI * u), 0.6), q[2]]); }
+  return out;
+}
+function toHole(pts, h, ht, n) {
+  const e = hole(h), last = pts[pts.length - 1], L = Math.hypot(e[0][0] - last[0], e[0][2] - last[2]);
+  return pts.concat(arc(last, e[0], ht, n || (L < 2 ? 2 : L < 6 ? 3 : 4)), [e[0], e[1]]);
+}
+function jumper(id, a, b, col, step, d, ht, name, extra) {
+  const s = hole(a), L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const h = ht || (BBTOP + 1.65 + 0.35 + Math.min(1.4, L * 0.1));
+  const pts = toHole([s[1], s[0]], b, h, L < 1.5 ? 2 : L < 4 ? 3 : 4);
+  return wire(id, pts, col, step, Object.assign({ a: 'M', b: 'M', d, t: 0.9, name: name || 'Jumper kablo' }, extra || {}));
+}
+const WC = { red: '#d63a3a', black: '#2a2a2a', yellow: '#e8c12f', green: '#2f9e55', blue: '#2f6fd6', orange: '#e8862f', white: '#e9e9e9', purple: '#8a4fd1', gray: '#8c8c8c', brown: '#8a5a3c' };
+
+/* ---- motor yerel kablo yolları (sz = +1 sol motor iç taraf +z, -1 sağ) ---- */
+function stubPts(sz, red) {
+  if (red) return [[6.4, 0.27, 0], [6.64, 0.34, 0.12 * sz], [6.52, 0.62, 0.48 * sz], [6.0, 0.68, 0.7 * sz], [4.9, 0.68, 0.7 * sz], [4.35, 0.66, 0.68 * sz], [4.12, 0.5, 0.86 * sz], [4.45, 0.4, 1.06 * sz], [5.4, 0.44, 1.1 * sz], [6.4, 0.5, 1.06 * sz], [7.2, 0.5, 1.0 * sz]];
+  return [[6.4, -0.57, 0], [6.64, -0.5, 0.15 * sz], [6.56, -0.05, 0.62 * sz], [6.0, 0.45, 0.9 * sz], [4.9, 0.45, 0.9 * sz], [4.35, 0.43, 0.88 * sz], [4.14, 0.28, 1.04 * sz], [4.5, 0.18, 1.26 * sz], [5.4, 0.22, 1.3 * sz], [6.4, 0.28, 1.26 * sz], [7.2, 0.3, 1.2 * sz]];
+}
+
+/* motor kabloları tablardan, motor gövdesinin iç yanındaki delikten (−2,5, ±3,2) plakanın üstüne çıkar */
+function riserBase(M, sz, red) {
+  const w = stubPts(sz, red).slice(0, 10).map(q => mw(M, q));
+  const dx = red ? 0 : -0.16, hz = Math.sign(M[2]) * 3.2;
+  return w.concat([[-2.85 + dx, 4.0, hz + 0.1 * Math.sign(M[2])], [-2.55 + dx, 4.3, hz], [-2.5 + dx, 4.55, hz], [-2.5 + dx, 5.1, hz]]);
+}
+const freeEnd = base => { const l = base[base.length - 1]; return base.concat([[l[0] + 0.03, l[1] + 0.5, l[2]]]); };
+/* GY-53 kabloları: dişi uç öne bakan pine takılı (yuva plastiğe kadar oturur, ucu kartın 1,71 önünde).
+   Kablo önce ileri çıkar, sonra dışa (sensörden uzağa) kıvrılıp kartın yanından geri döner.
+   side: −1 = SDA/SCL’li sıra (robotun solu, −z), +1 = PS’li sıra (robotun sağı, +z) */
+function vlStart(k, side) {
+  const X = G53_R[0] + 1.71, y = G53_R[1] + g53Z(k), z = side * G53X, s = side;
+  return [[X, y, z], [X + 0.2, y, z], [X + 0.42, y, z + s * 0.16], [X + 0.5, y, z + s * 0.45], [X + 0.34, y, z + s * 0.74],
+    [X - 0.05, y, z + s * 0.88], [X - 1.0, y + 0.06, z + s * 0.95]];
+}
+/* 7.5: kartın arkasından breadboard’a */
+const vlBack = (k, side) => { const st = vlStart(k, side), l = st[st.length - 1]; return st.concat([[l[0] - 0.9, l[1] + 0.1, l[2] + side * 0.03]]); };
+/* 4.1: serbest uç plakanın üstünde, erkek uç dışa bakar */
+function vlFree(k, side, fx, fz) {
+  const st = vlStart(k, side), l = st[st.length - 1];
+  return st.concat([[(l[0] + fx) / 2, Math.max(l[1] - 0.2, 5.1), l[2]], [fx, 4.92, fz - side * 0.3], [fx, 4.9, fz]]);
+}
+
+/* ---- konumlar ---- */
+const ML_T = [-15.5, 1.16, 28.8], MR_T = [-15.5, 1.16, 34.2];
+const ML_B = [-3, 1.16, -15.8], MR_B = [-3, 1.16, -20.6];
+/* fotoğraftaki gibi: miller önde (x = 3,3), motor gövdeleri arkaya bakar → motorlar Y ekseninde 180° döner */
+const ML_R = [3.3, 3.3, -5.0], MR_R = [3.3, 3.3, 5.0];
+const mw = (M, q) => [M[0] - q[0], M[1] + q[1], M[2] - q[2]];   // döndürülmüş motorun yerel noktası → dünya
+/* arka kat: powerbank plakanın üstünde yatar (köpük bantla, alt yüzü PTOP + 0,3); 4’lü pil yuvası solda, Pi sağda, ikisi de powerbank’ın üstünde */
+const PB_R = [-6.65, 5.85, 0];
+const BAT_B = [-5.5, 0.8, -31.5], BAT_R = [-6.65, 7.6, -2.35];
+const CASX = -8.2;
+/* çizgi sensörleri: ön yayda üç nokta (sol, orta, sağ), her noktada yan yana iki kart; kartlar yaya dik, uçları dışarı taşar */
+const KYB = [-1, 0, 1].flatMap(sd => [-0.75, 0.75].map(off => {
+  const a = sd * 32 * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], t = [-Math.sin(a), Math.cos(a)];
+  const hx = FCX + u[0] * (FR - 0.4) + t[0] * off, hz = u[1] * (FR - 0.4) + t[1] * off;
+  return { a, u, t, hx, hz, ox: hx, oz: hz };
+}));
+const kyAt = (b, lx, lz, y) => [b.ox + lx * b.u[0] + lz * b.t[0], y, b.oz + lx * b.u[1] + lz * b.t[1]];
+/* GY-53 aparatta d ve g sıralarında (0,5 inç), 12–17. sütunlarda; kart ters durur (sensör yüzü aşağıda) */
+const G87_J = [5.177, 1.16, jcolZ(2) + 3.5 * P], TB_J = [4.627, 1.16, jcolZ(20) + 3.5 * P], G53_J = [4.5, 1.16, jcolZ(12) + 2.5 * P];
+const G87_I = [-1, 0.97, -23.8], TB_I = [-1, 0.97, -26.8], G53_I = [-1, 0.97, -29.8];
+/* GY-53 robotta (3.4): kulaklar altta/üstte, alt kulak plakada; sensör ve pin uçları ileri (+x).
+   Dönüş: yerel x → dünya z (A sırası −z = robotun solu), yerel y → dünya x, yerel z → dünya y (VCC’ler altta) */
+const G87_R = [MBX + ROW.j + 0.72, BBTOP + 0.31, mcolZ(2) + 3.5 * P], TB_R = [BBX + 0.127, BBTOP + 0.31, colZ(22) + 3.5 * P];
+const G53_R = [8.3, PTOP + G53_HL + 0.01, 0], G53_ROT = [-HALF, 0, -HALF], G53_FLIP = [Math.PI, 0, 0];
+const BUZ_R = [MBX + ROW.a - 0.55, BBTOP + 0.31, mcolZ(13)];
+const PI_R = [-6.55, PTOP + 2.36, 3.45], PICO_R = [BBX, BBTOP + 0.3, colZ(1) + 9.5 * P];
+const PIPIN = n => { const q = piPin(n); return [PI_R[0] - q[0], PI_R[1] + 0.86, PI_R[2] - q[1]]; };  // Pi 180° döndürülmüş
+const PLATE_HOLES = () => [
+  rectH(-2.5, -3.2, 0.6, 0.5), rectH(-2.5, 3.2, 0.6, 0.5), rectH(0.9, 0, 0.6, 1.2),
+  rectH(0.8, -3.9, 1.2, 0.36), rectH(0.8, 3.9, 1.2, 0.36), rectH(0.8, -6.05, 1.0, 0.3), rectH(0.8, 6.05, 1.0, 0.3),
+  circH(CASX, -0.6, 0.17), circH(CASX, 0.6, 0.17), ...KYB.map(b => circH(b.hx, b.hz, 0.17)),
+  crossH(-5.6, -2.6, 1.8, 0.55), crossH(-5.6, 2.6, 1.8, 0.55), circH(4.2, 2.6, 0.9),
+  rectH(-9.2, 0, 0.35, 4.0), rectH(8.0, -2.6, 0.35, 1.6), rectH(8.0, 2.6, 0.35, 1.6),
+  ...[1.8, 3.2, 4.6, 6.0].flatMap(x => [circH(x, -5.8, 0.17), circH(x, 5.8, 0.17)]), circH(-9.3, -3.2, 0.17), circH(-9.3, 3.2, 0.17)];
+
+function buildEnv() {
+  ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshStandardMaterial({ color: '#d9d4c9', roughness: 0.95 }));
+  ground.rotation.x = -HALF; scene.add(ground);
+  const mt = ctex(20, 21, 26, (g, m, p, W, Hh) => {
+    g.fillStyle = '#2f4f47'; g.fillRect(0, 0, W, Hh);
+    for (let i = 0; i <= 21; i++) {
+      g.strokeStyle = i % 5 === 0 ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.13)'; g.lineWidth = i % 5 === 0 ? 1.6 : 1;
+      if (i <= 20) { g.beginPath(); g.moveTo(i * p, 0); g.lineTo(i * p, Hh); g.stroke(); }
+      g.beginPath(); g.moveTo(0, i * p); g.lineTo(W, i * p); g.stroke();
+    }
+  });
+  const matM = new THREE.Mesh(new THREE.PlaneGeometry(20, 21), new THREE.MeshStandardMaterial({ map: mt, roughness: 0.92 }));
+  matM.rotation.x = -HALF; matM.position.set(0, 0.012, -23.5); scene.add(matM);
+  tray = new THREE.Mesh(new THREE.PlaneGeometry(40, 37.6), new THREE.MeshStandardMaterial({ color: '#f3f0e8', roughness: 0.95 }));
+  tray.rotation.x = -HALF; tray.position.set(1, 0.008, 30.2); scene.add(tray);
+  const st = ctex(26, 20, 10, (g, m, p, W, Hh) => {
+    const gr = g.createRadialGradient(W / 2, Hh / 2, 4, W / 2, Hh / 2, W / 2);
+    gr.addColorStop(0, 'rgba(0,0,0,.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, Hh);
+  });
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(26, 20), new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false }));
+  sh.rotation.x = -HALF; sh.position.set(0, 0.016, 0);
+  part('SHADOW', grp(sh), { appear: '2.1', enter: 'grow', ed: 3.6, et: 0.8 });
+}
+
+function buildScene() {
+  buildEnv();
+  /* ======== MASA (0.1) ======== */
+  part('LP', place(mkPlate(PLATE_HOLES()), [1.0, 0.15, 18.9]), { name: 'Şasi plakası (REX, tek kat)', major: true, keys: [{ s: '2.1', p: [0, 4.55, 0], d: 2.6, t: 1.8 }] });
+  part('LPp1', place(mkPaper(), [0, 0.165, 0]), { parent: 'LP', vanish: '2.1', exit: 'peel', xd: 0.9, xt: 1.1, name: 'Koruyucu kâğıt' });
+  part('LPp2', place(mkPaper(), [0, -0.165, 0]), { parent: 'LP', vanish: '2.1', exit: 'peel', xd: 1.4, xt: 1.1, name: 'Koruyucu kâğıt' });
+  /* plakaya bağlı gelen 4 motor tutucusu (fotoğraftaki gibi teker boşluklarında) */
+  [[-5.0, 13.0, -1, '2.3'], [-1.6, 13.0, -1, '2.3'], [-5.0, 24.8, 1, '2.4'], [-1.6, 24.8, 1, '2.4']].forEach(([x, z, s, sid], k) =>
+    part('BKT' + k, place(mkBracketFlat(), [x, 0.15, z]), { name: 'Motor tutucusu (plakaya bağlı)', major: k === 0, vanish: sid, exit: 'lift', xd: 0.0, xt: 0.6, xo: [0, 3, 0],
+      keys: [{ s: '2.1', p: [x, 0.15, z + s * 0.9], a: 'slide', d: 0.2 + 0.15 * k, t: 0.5 }] }));
+
+  part('ML', place(mkMotor(), ML_T), { name: 'Sol motor (TT, sarı dişli kutulu)', major: true, keys: [{ s: '1.2', p: ML_B, d: 0, t: 1.4 }, { s: '2.3', p: ML_R, r: [0, Math.PI, 0], d: 0.9, t: 1.6 }] });
+  part('MR', place(mkMotor(), MR_T), { name: 'Sağ motor (TT, sarı dişli kutulu)', major: true, keys: [{ s: '1.2', p: MR_B, d: 0.3, t: 1.4 }, { s: '2.4', p: MR_R, r: [0, Math.PI, 0], d: 0.9, t: 1.6 }] });
+  part('WL', place(mkWheel(), [-5, 1.3, 29.2]), { name: 'Tekerlek (sol)', major: true, keys: [{ s: '2.5', p: [3.3, 3.3, -7.9], r: [HALF, 0, 0], d: 0.2, t: 1.6 }] });
+  part('WR', place(mkWheel(), [2.5, 1.3, 29.2]), { name: 'Tekerlek (sağ)', major: true, keys: [{ s: '2.5', p: [3.3, 3.3, 7.9], r: [HALF, 0, 0], d: 0.8, t: 1.6 }] });
+  part('CAS', place(mkCaster(), [9.0, 1.825, 28.0]), { name: 'Sarhoş teker (bilyeli)', major: true, keys: [{ s: '2.6', p: [CASX, 1.825, 0], r: [0, HALF, 0], d: 2.8, t: 1.3 }] });
+  const ksp = grp(); for (let i = 0; i < 6; i++) ksp.add(place(mkSpacer(i < 4 ? 3.0 : 2.5), [0, 0.25, (i - 2.5) * 0.7], [0, 0, HALF]));
+  part('KSP', place(ksp, [9.0, 0, 32.2]), { name: 'Kit aralayıcıları (pirinç)' });
+  part('BAT', place(mkBattery(), [15.5, 0.8, 27.8]), { name: '4×AA pil yuvası + anahtar (şasi kiti, motorlar için)', major: true, keys: [{ s: '1.5', p: BAT_B, d: 0, t: 1.4 }, { s: '2.9', p: BAT_R, d: 0.5, t: 1.6 }] });
+  part('PB', place(mkPowerBank(), [16.0, 0.85, 34.2]), { name: 'Powerbank (Pi ve Pico için, ≈ 10,5 × 6,7 cm)', major: true, keys: [{ s: '2.8', p: PB_R, r: [0, -HALF, 0], d: 0.2, t: 1.8 }] });
+  part('DSKT', place(grp(place(mkDisc(), [0, 0.06, 0]), place(mkDisc(), [1.8, 0.06, 0])), [3.0, 0, 35.0]), { name: 'Enkoder diski ×2 (şasi kiti)', major: true, vanish: '2.2' });
+  part('FOAM', place(mkFoamPad(), [-9.0, 0.25, 40.5]), { name: 'Antistatik sünger' });
+  part('PICO', place(mkPico(), [-9.0, 0.8, 40.5]), { name: 'Raspberry Pi Pico WH', major: true, keys: [{ s: '1.10', p: PICO_T, r: [0, -HALF, 0], d: 0.6, t: 1.6 }, { s: '4.3', p: PICO_R, r: [0, 0, 0], d: 0.2, t: 1.6 }] });
+  part('PI', place(mkPi(), [-15.0, 0.07, 40.0]), { name: 'Raspberry Pi Zero 2 W (başlıklı)', major: true, keys: [{ s: '4.7', p: PI_R, r: [0, Math.PI, 0], d: 0.8, t: 1.6 }] });
+  part('BB', place(grp(mkBB(false)), [-1.5, 0.425, 40.0], [0, HALF, 0]), { name: 'Orta breadboard (30 sütun)', major: true, keys: [{ s: '1.6', p: [4.5, 0.425, JZ], r: [0, 0, 0], d: 0, t: 1.4 }, { s: '4.2', p: [BBX, PTOP + 0.425, 0], d: 1.0, t: 1.8 }] });
+  part('BBp', place(bx(5.2, 0.02, 8.2, '#e8d9a8'), [0, -0.44, 0]), { parent: 'BB', vanish: '4.2', exit: 'peel', xd: 0, xt: 0.9, name: 'Yapışkan bant kâğıdı' });
+  part('MBB', place(grp(mkBB(true)), [5.2, 0.425, 39.8]), { name: 'Mini breadboard (17 sütun)', major: true, keys: [{ s: '4.6', p: [MBX, PTOP + 0.425, MBZ], d: 0.2, t: 1.5 }] });
+  part('MBBp', place(bx(3.4, 0.02, 4.5, '#e8d9a8'), [0, -0.44, 0]), { parent: 'MBB', vanish: '4.6', exit: 'peel', xd: 0, xt: 0.6, name: 'Yapışkan bant kâğıdı' });
+
+  const flatStrip = n => { const pl = [], pn = []; for (let k = 0; k < n; k++) { const z = (k - (n - 1) / 2) * P; pl.push([0, 0.125, z, 0.25, 0.25, 0.25]); pn.push([0, 0.125, z, 1.02, 0.064, 0.064]); } return grp(new THREE.Mesh(boxesGeo(pl), mat('#1b1c1f')), new THREE.Mesh(boxesGeo(pn), GOLD())); };
+  part('gy87T', place(grp(place(gy87Board(), [0, 0.06, 0]), place(flatStrip(8), [0, 0, 1.9])), [9.2, 0, 38.4]), { name: 'GY-87 10DOF (başlık ayrı)', major: true, vanish: '1.6' });
+  part('tbT', place(grp(place(tbBoard(), [0, 0.06, 0]), place(flatStrip(8), [-0.4, 0, 1.9]), place(flatStrip(8), [0.6, 0, 1.9])), [12.4, 0, 38.4]), { name: 'TB6612FNG motor sürücü (başlık ayrı)', major: true, vanish: '1.7' });
+  part('gy53T', place(grp(place(gy53Board(), [0, 0.06, 0]), place(flatStrip(6), [-0.4, 0, 2.05]), place(flatStrip(6), [0.6, 0, 2.05])), [15.6, 0, 38.4]), { name: 'GY-53 VL53L0X mesafe sensörü (başlık ayrı)', major: true, vanish: '1.8' });
+  part('BUZ', place(mkBuzzer(), [18.6, 0.96, 38.4]), { name: 'Aktif buzzer modülü', major: true, keys: [{ s: '4.6', p: BUZ_R, r: [0, Math.PI, 0], d: 2.6, t: 1.4 }] });
+  part('SD', place(mkSD(), [18.6, 0.05, 41.6]), { name: 'microSD kart (SanDisk 64 GB)', major: true, keys: [{ s: '8.1', p: add3(PI_R, [5.25, 0.15, 0.3]), d: 0, t: 1.4 }, { s: '8.1', p: add3(PI_R, [2.7, 0.15, 0.3]), a: 'slide', d: 1.5, t: 0.8 }] });
+  for (let i = 0; i < 6; i++) part('KY' + i, place(mkKY033(i), [-17 + 2.7 * i, 0.84, 44.4]), { name: `KY-033 çizgi sensörü (S${i + 1})`, major: i === 0, keys: [{ s: '3.2', p: [KYB[i].ox, 1.58, KYB[i].oz], r: [0, -KYB[i].a, 0], d: 6.9 + 0.22 * i, t: 1.3 }] });
+  part('ENCL', place(mkEnc(), [-0.4, 0.54, 44.4]), { name: 'Hız sensörü LM393 (sol)', major: true, keys: [{ s: '2.7', p: [3.3, 4.05, -3.6], d: 0.2, t: 1.5 }] });
+  part('ENCR', place(mkEnc(), [1.8, 0.54, 44.4]), { name: 'Hız sensörü LM393 (sağ)', keys: [{ s: '2.7', p: [3.3, 4.05, 3.6], d: 0.8, t: 1.5 }] });
+  part('DIO', place(mkDiode(0.381), [4.5, 0.86, 44.6]), { name: '1N4007 diyot (gri çizgi = katot)', major: true, keys: [{ s: '5.2', p: [MBX, BBTOP + 0.35, mcolZ(16)], r: [0, Math.PI, 0], d: 0.2, t: 1.6 }] });
+  part('CAPT', place(grp(cy(0.22, 0.1, '#d9822b', 0, 0.22, 0, HALF, 0, 0, 18), cy(0.22, 0.1, '#d9822b', 0.8, 0.22, 0, HALF, 0, 0, 18)), [6.8, 0, 44.6]), { name: '100 nF kondansatör ×2 (104)', major: true, vanish: '1.2' });
+  part('STD', place(mkStandoffSet(), [11.2, 0, 44.8]), { name: '25 mm ×6 ve 10 mm ×6 aralayıcı (M3 dişi-erkek)', major: true });
+  part('BOWL', place(mkBowl(), [-16.0, 0, 47.9]), { name: 'M3×8 vidalar ve M3 somunlar', major: true });
+  part('ZIPT', place(mkZipBundle(), [-9.8, 0, 47.4]), { name: 'Kablo bağları', major: true });
+  part('TAPE', place(mkTapeRoll('#141517'), [-5.0, 0, 47.4]), { name: 'İzole bant', major: true });
+  part('TAPE2', place(mkTapeRoll('#2f63c8'), [-1.6, 0, 47.4]), { name: 'İzole bant (yedek)' });
+  part('JMM', place(mkJumperBundle(false), [4.2, 0, 47.4]), { name: 'Jumper kablo erkek-erkek', major: true });
+  part('JFM', place(mkJumperBundle(true), [11.2, 0, 47.4]), { name: 'Jumper kablo dişi-erkek', major: true });
+  part('USBC', place(mkUsbCoil(), [17.2, 0, 47.4]), { name: 'micro-USB kablo' });
+
+  /* ======== AŞAMA 1: TEZGÂH ======== */
+  wire('JDEMO', [[1.2, 0.13, -15.0], [3.0, 0.14, -15.1], [5.0, 0.14, -15.0], [6.25, 0.13, -15.0]], WC.red, '1.1', { a: 'M', enter: null, vanish: '1.2', name: 'Kırmızı jumper (örnek)' });
+  part('JSLUG', rod([6.25, 0.13, -15.0], [6.75, 0.13, -15.0], 0.084, WC.red), { appear: '1.1', vanish: '1.1', exit: 'slide', xd: 2.7, xt: 0.7, xo: [1.6, 0, 0.3], name: 'Sıyrılan izolasyon' });
+  part('JCU', rod([6.2, 0.13, -15.0], [6.75, 0.13, -15.0], 0.05, metal('#c98a3c')), { appear: '1.1', vanish: '1.2', name: 'Bakır tel' });
+  part('JTIN', rod([6.25, 0.13, -15.0], [6.76, 0.13, -15.0], 0.06, SOLDER()), { appear: '1.1', vanish: '1.2', enter: 'grow', ed: 3.95, et: 0.45, name: 'Kalay' });
+  wire('JCUT', [[6.78, 0.13, -15.0], [7.4, 0.14, -15.05], [8.0, 0.13, -15.0]], WC.red, '1.1', { b: 'M', enter: null, vanish: '1.1', exit: 'slide', xd: 1.45, xt: 0.8, xo: [1.5, 0, 0.9], name: 'Kesilen uç' });
+  track('1.1', 'cutter', [{ t: 0.2, p: [9.5, 3.2, -12.5] }, { t: 1.0, p: [6.77, 0.17, -15.0] }, { t: 1.4, p: [6.77, 0.17, -15.0] }, { t: 2.0, p: [8.6, 1.4, -14.2] }, { t: 2.5, p: [6.5, 0.18, -15.0] }, { t: 2.75, p: [6.5, 0.18, -15.0] }, { t: 3.35, p: [8.2, 0.25, -14.8] }, { t: 3.8, p: [10.5, 3.2, -12.5] }]);
+  track('1.1', 'iron', [{ t: 3.0, p: [8.5, 3.8, -12.8] }, { t: 3.75, p: [6.52, 0.21, -14.93] }, { t: 4.55, p: [6.52, 0.21, -14.93] }, { t: 5.2, p: [8.6, 3.8, -12.8] }]);
+  note('1.1', [6.5, 0.45, -15.0], '5 mm', 3.0);
+
+  for (const [M, sz, sfx, mb, dd] of [['ML', -1, 'L', ML_B, 0], ['MR', 1, 'R', MR_B, 0.3]]) {
+    part('cap' + sfx, mkCapacitor(), { parent: M, appear: '1.2', enter: 'drop', ed: 1.8 + dd, et: 0.6, eo: [0, 2.5, 0], name: '100 nF kondansatör' });
+    part('capx' + sfx, mkCapTrim(), { parent: M, appear: '1.2', enter: 'drop', ed: 1.8 + dd, et: 0.6, eo: [0, 2.5, 0], vanish: '1.4', exit: 'lift', xd: sfx === 'L' ? 0.9 : 1.7, xt: 0.6, xo: [0, 1.5, 1.2], name: 'Kondansatör bacağı (kesilecek)' });
+    wire('st' + sfx + 'r', stubPts(sz, true), WC.red, '1.3', { parent: M, b: 'M', d: 0.1 + dd * 2, t: 0.7, vanish: '4.1', exit: 'none', xd: 0.25, name: 'Motor kablosu (kırmızı, +)' });
+    wire('st' + sfx + 'b', stubPts(sz, false), WC.black, '1.3', { parent: M, b: 'M', d: 0.25 + dd * 2, t: 0.7, vanish: '4.1', exit: 'none', xd: 0.25, name: 'Motor kablosu (siyah, −)' });
+    part('zip' + sfx, place(mkZip(1.16), [4.9, -0.15, 0]), { parent: M, appear: '1.4', enter: 'grow', ed: sfx === 'L' ? 2.3 : 2.9, et: 0.6, name: 'Kablo bağı' });
+    part('disc' + sfx, place(mkDisc(), [0, 0, 1.4 * sz], [HALF, 0, 0]), { parent: M, appear: '2.2', enter: 'slide', eo: [0, 0, 3.2 * sz], ed: 0.3 + dd * 2, et: 1.0, name: 'Enkoder diski' });
+  }
+  const tabPts = [add3(ML_B, [6.36, 0.27, 0]), add3(ML_B, [6.36, -0.57, 0]), add3(MR_B, [6.36, 0.27, 0]), add3(MR_B, [6.36, -0.57, 0])];
+  const tj = solder('1.3', tabPts, 1.5, 0.8, 0.45);
+  [['ML', 'L1', 0.27, 0], ['ML', 'L2', -0.57, 1], ['MR', 'R1', 0.27, 2], ['MR', 'R2', -0.57, 3]].forEach(([M, id, y, i]) =>
+    part('j' + id, place(mkBlob(0.12), [6.36, y, 0]), { parent: M, appear: '1.3', enter: 'grow', ed: tj[i] + 0.25, et: 0.4, name: 'Lehim' }));
+  track('1.4', 'cutter', [{ t: 0.1, p: [8, 3.5, -12] }, { t: 0.6, p: add3(ML_B, [6.0, 0.4, 0.1]) }, { t: 0.95, p: add3(ML_B, [6.0, -0.65, 0.1]) }, { t: 1.4, p: add3(MR_B, [6.0, 0.4, 0.1]) }, { t: 1.75, p: add3(MR_B, [6.0, -0.65, 0.1]) }, { t: 2.2, p: [9, 3.5, -16] }]);
+
+  wire('stBr', [[3.75, 0.2, -0.25], [4.3, 0.2, -0.25], [4.9, 0.17, -0.26], [5.4, 0.15, -0.25]], WC.red, '1.5', { parent: 'BAT', b: 'M', d: 1.5, t: 0.6, vanish: '5.1', exit: 'none', xd: 0.3, name: 'Pil + uzatması' });
+  wire('stBb', [[3.75, 0.2, 0.25], [4.3, 0.2, 0.25], [4.9, 0.17, 0.26], [5.4, 0.15, 0.25]], WC.black, '1.5', { parent: 'BAT', b: 'M', d: 1.7, t: 0.6, vanish: '5.1', exit: 'none', xd: 1.1, name: 'Pil − uzatması' });
+  const bj = solder('1.5', [add3(BAT_B, [3.75, 0.2, -0.25]), add3(BAT_B, [3.75, 0.2, 0.25])], 2.5, 0.9, 0.5);
+  part('jB1', place(mkBlob(0.1), [3.75, 0.2, -0.25]), { parent: 'BAT', appear: '1.5', enter: 'grow', ed: bj[0] + 0.3, et: 0.4, name: 'Lehim' });
+  part('jB2', place(mkBlob(0.1), [3.75, 0.2, 0.25]), { parent: 'BAT', appear: '1.5', enter: 'grow', ed: bj[1] + 0.3, et: 0.4, name: 'Lehim' });
+  part('tpB1', place(mkTapeBand(0.9, 0.13), [3.75, 0.2, -0.25]), { parent: 'BAT', appear: '1.5', enter: 'grow', ed: 4.7, et: 0.6, name: 'İzole bant' });
+  part('tpB2', place(mkTapeBand(0.9, 0.13), [3.75, 0.2, 0.25]), { parent: 'BAT', appear: '1.5', enter: 'grow', ed: 5.2, et: 0.6, name: 'İzole bant' });
+
+  const modOnJig = (id, name, board, pins, jig, sid, tHdr, tBrd, order, t0, dw, mv, keys) => {
+    part(id, place(grp(), jig), { appear: sid, name, major: true, keys });
+    part('hdr' + id, headerDown(pins), { parent: id, appear: sid, enter: 'drop', ed: tHdr, et: 0.6, eo: [0, 2.5, 0], name: 'Pin başlığı' });
+    part('brd' + id, board, { parent: id, appear: sid, enter: 'drop', ed: tBrd, et: 0.6, eo: [0, 2.5, 0], name });
+    const pts = order.map(k => add3(jig, [pins[k][0], 0.11, pins[k][1]]));
+    const times = solder(sid, pts, t0, dw, mv);
+    order.forEach((k, n) => part(id + 'j' + k, place(mkJoint(), [pins[k][0], 0.11, pins[k][1]]), { parent: id, appear: sid, enter: 'grow', ed: times[n] + dw * 0.3, et: dw * 0.5, name: 'Lehim' }));
+  };
+  modOnJig('gy87', 'GY-87 10DOF (MPU6050 + BMP180 + pusula)', gy87Board(), gy87Pins(), G87_J, '1.6', 1.5, 2.2, [0, 7, 1, 2, 3, 4, 5, 6], 3.0, 0.45, 0.2,
+    [{ s: '1.9', p: G87_I, d: 0.2, t: 1.4 }, { s: '1.10', p: G87_T, r: [0, HALF, 0], d: 1.6, t: 1.4 }, { s: '4.6', p: G87_R, r: [0, Math.PI, 0], d: 1.6, t: 1.6 }]);
+  modOnJig('tb', 'TB6612FNG motor sürücü', tbBoard(), tbPins(), TB_J, '1.7', 0.2, 0.9, [0, 15, 1, 3, 5, 7, 9, 11, 13, 2, 4, 6, 8, 10, 12, 14], 1.8, 0.33, 0.14,
+    [{ s: '1.9', p: TB_I, d: 0.5, t: 1.4 }, { s: '1.10', p: TB_T, r: [0, -HALF, 0], d: 1.1, t: 1.4 }, { s: '4.4', p: TB_R, r: [0, 0, 0], d: 0.2, t: 1.6 }]);
+  /* GY-53: başlık plastiği sensör yüzünde (sizin kartınızdaki gibi). Aparatta grup ters durur (G53_FLIP: yerel +y aşağı),
+     bu yüzden düşen parçaların ofseti yerel −y (= dünyada yukarı); lehimler arka yüzde (yerel −y, dünyada üstte). */
+  part('gy53', place(grp(), G53_J, G53_FLIP), { appear: '1.8', name: 'GY-53 VL53L0X mesafe sensörü', major: true,
+    keys: [{ s: '1.9', p: G53_I, d: 0.8, t: 1.4 }, { s: '3.4', p: G53_R, r: G53_ROT, d: 0.2, t: 1.8 }] });
+  part('hdrgy53', headerFront(gy53Pins()), { parent: 'gy53', appear: '1.8', enter: 'drop', ed: 0.2, et: 0.6, eo: [0, -2.5, 0], name: 'Pin başlığı (plastik sensör yüzünde)' });
+  part('brdgy53', gy53Board(), { parent: 'gy53', appear: '1.8', enter: 'drop', ed: 0.9, et: 0.6, eo: [0, -2.5, 0], name: 'GY-53 VL53L0X mesafe sensörü' });
+  part('film', place(bx(0.3, 0.02, 0.5, mat('#f0a23a', { roughness: 0.3 })), [0, 0.17, 0]), { parent: 'gy53', appear: '1.8', enter: 'drop', ed: 0.9, et: 0.6, eo: [0, -2.5, 0], vanish: '3.5', exit: 'lift', xd: 0.8, xt: 1.0, xo: [0.4, 1.6, 0.3], name: 'Koruyucu film (turuncu)' });
+  {
+    const pins = gy53Pins(), order = [0, 11, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9];
+    const times = solder('1.8', order.map(k => add3(G53_J, [pins[k][0], 0.11, -pins[k][1]])), 1.8, 0.38, 0.15);
+    order.forEach((k, n) => part('gy53j' + k, place(mkJoint(), [pins[k][0], -0.11, pins[k][1]], [Math.PI, 0, 0]), { parent: 'gy53', appear: '1.8', enter: 'grow', ed: times[n] + 0.38 * 0.3, et: 0.38 * 0.5, name: 'Lehim (arka yüz)' }));
+  }
+  note('1.9', add3(G87_I, [0, 1.3, 0]), 'Koni şekli ✓', 1.8);
+  note('1.9', add3(TB_I, [0, 1.3, 0]), 'Köprü yok ✓', 2.4);
+  note('1.9', add3(G53_I, [0, 1.3, 0]), 'VCC–GND bip yok ✓', 3.0);
+
+  /* ======== 1.10: MASADA TEST DÜZENİ (robot planı değişmez) ======== */
+  part('TBL', place(grp(mkBB(false, 60)), [TCX, TTOP / 2, TCZ], [0, -HALF, 0]), { appear: '1.10', enter: 'drop', ed: 0, et: 0.7, eo: [0, 3, 0], name: 'Uzun breadboard (test, 60 sütun)', major: true });
+  part('TBH', place(grp(mkBB(false)), [HX0, TTOP / 2, HZ0], [0, -HALF, 0]), { appear: '1.10', enter: 'drop', ed: 0.3, et: 0.7, eo: [0, 3, 0], name: 'Yarım breadboard (test, 30 sütun)', major: true });
+  const TX = { vanish: '4.3', exit: 'lift', xd: 0.1, xt: 0.6, xo: [0, 3, 0] };
+  const tjT = (id, a, b, col, d, name, k) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]); jumper(id, a, b, col, '1.10', d, TTOP + 2.1 + (k || 0) * 0.12 + Math.min(1.4, L * 0.08), name, TX); };
+  [[LH(5, 'j'), LH(5, 'fp'), WC.red, 'Pico 3V3 (pin 36) → ön + ray'], [LH(3, 'j'), LH(3, 'fn'), WC.black, 'Pico GND (pin 38) → ön − ray'],
+   [LH(60, 'h'), LH(48, 'fp'), WC.red, 'GY-87 VCC_IN → ön + ray'], [LH(58, 'h'), LH(47, 'fn'), WC.black, 'GY-87 GND → ön − ray'],
+   [LH(56, 'g'), LH(6, 'a'), WC.blue, 'GY-87 SDA → GP4 (pin 6)'], [LH(57, 'g'), LH(7, 'a'), WC.yellow, 'GY-87 SCL → GP5 (pin 7)'],
+   [HH(13, 'i'), LH(24, 'fp'), WC.red, 'Sürücü VCC → ön + ray (3,3 V)'], [HH(19, 'a'), LH(30, 'fn'), WC.black, 'Sürücü GND → ön − ray']
+  ].forEach(([a, b, col, nm], k) => tjT('tp' + k, a, b, col, 2.6 + 0.45 * k, nm, k % 3));
+  [[11, 'a', 12, 'a', WC.orange, 'GP8 → PWMA'], [12, 'b', 13, 'b', WC.yellow, 'GP9 → AIN2'], [14, 'a', 14, 'a', WC.green, 'GP10 → AIN1'], [15, 'b', 15, 'b', WC.white, 'GP11 → STBY'],
+   [16, 'a', 16, 'a', WC.blue, 'GP12 → BIN1'], [17, 'b', 17, 'b', WC.purple, 'GP13 → BIN2'], [19, 'a', 18, 'a', WC.gray, 'GP14 → PWMB'], [18, 'b', 19, 'b', WC.black, 'GND → sürücü GND']
+  ].forEach(([c1, r1, c2, r2, col, nm], k) => tjT('tc' + k, LH(c1, r1), HH(c2, r2), col, 6.4 + 0.4 * k, 'Test: ' + nm, 3 + (k % 4)));
+  note('1.10', add3(LH(1, 'c'), [0, 1.4, 0]), 'pin 1 · GP0', 1.2, 6);
+  note('1.10', add3(HH(12, 'j'), [0, 1.2, 0]), 'VM boş: motor yok', 3.0);
+
+  /* ======== AŞAMA 2: ŞASİ ======== */
+  part('STA', place(bx(2.6, 4.4, 1.6, '#b98d5c'), [-3.0, 2.2, 0]), { name: 'Montaj takozu', appear: '2.1', enter: 'drop', ed: 2.0, et: 0.6, eo: [0, 5, 0], vanish: '2.6', exit: 'lift', xd: 6.1, xt: 0.8, xo: [0, 0, 12] });
+  part('STB', place(bx(1.8, 4.4, 5.0, '#b98d5c'), [6.2, 2.2, 0]), { name: 'Montaj takozu', appear: '2.1', enter: 'drop', ed: 2.2, et: 0.6, eo: [0, 5, 0], vanish: '2.6', exit: 'lift', xd: 6.3, xt: 0.8, xo: [0, 0, 12] });
+  note('2.1', [-1.6, 0.9, 12.1], 'tutucular ayrılır', 0.4, 2.4);
+  note('2.2', add3(ML_B, [0, 1.3, 1.4]), '2–3 mm boşluk', 1.4);
+  for (const [sfx, s, sid] of [['L', -1, '2.3'], ['R', 1, '2.4']]) {
+    part('BK' + sfx + 'i', place(mkBracket(), [0.8, 2.9, 3.9 * s]), { appear: sid, enter: 'slide', eo: [0, -3, 0], ed: 0, et: 0.8, name: 'Motor tutucusu (iç)' });
+    part('BK' + sfx + 'o', place(mkBracket(), [0.8, 2.9, 6.05 * s]), { appear: sid, enter: 'slide', eo: [0, -3, 0], ed: 2.5, et: 0.8, name: 'Motor tutucusu (dış)' });
+    const a = screw('sc' + sfx + '1', [0.8, 3.85, 6.25 * s], [s * HALF, 0, 0], 3.0, sid, 3.6, 0.7, 'M3×30 vida');
+    const b = screw('sc' + sfx + '2', [0.8, 2.75, 6.25 * s], [s * HALF, 0, 0], 3.0, sid, 4.45, 0.7, 'M3×30 vida');
+    driverTrack(sid, [a.id, b.id]);
+    nut('nu' + sfx + '1', [0.8, 3.85, 3.63 * s], [HALF, 0, 0], sid, 5.4, [0.8, 3.85, 2.4 * s]);
+    nut('nu' + sfx + '2', [0.8, 2.75, 3.63 * s], [HALF, 0, 0], sid, 5.9, [0.8, 2.75, 2.4 * s]);
+  }
+  part('CS1', place(mkSpacer(2.5), [CASX, 3.15, -0.6]), { appear: '2.6', enter: 'slide', eo: [0, -2.5, 0], ed: 0.2, et: 0.5, name: 'Kit aralayıcısı 25 mm' });
+  part('CS2', place(mkSpacer(2.5), [CASX, 3.15, 0.6]), { appear: '2.6', enter: 'slide', eo: [0, -2.5, 0], ed: 0.4, et: 0.5, name: 'Kit aralayıcısı 25 mm' });
+  screw('csT1', [CASX, 4.7, -0.6], [0, 0, 0], 0.6, '2.6', 1.1, 0.55, 'Kısa vida'); screw('csT2', [CASX, 4.7, 0.6], [0, 0, 0], 0.6, '2.6', 1.9, 0.55, 'Kısa vida');
+  driverTrack('2.6', ['csT1', 'csT2']);
+  screw('csB1', [CASX, 1.75, -0.6], [Math.PI, 0, 0], 0.6, '2.6', 4.4, 0.55, 'Kısa vida'); screw('csB2', [CASX, 1.75, 0.6], [Math.PI, 0, 0], 0.6, '2.6', 5.15, 0.55, 'Kısa vida');
+  driverTrack('2.6', ['csB1', 'csB2']);
+  part('FOAMPB', place(mkFoam(6.0, 9.6), [PB_R[0], PTOP + 0.15, PB_R[2]]), { appear: '2.8', enter: 'grow', ed: 0.1, et: 0.4, name: 'Köpük bant' });
+  part('STR1', place(mkStrap(), [PB_R[0], PB_R[1], -3.0]), { appear: '2.8', enter: 'grow', ed: 2.2, et: 0.5, name: 'Kablo bağı' });
+  part('STR2', place(mkStrap(), [PB_R[0], PB_R[1], 3.0]), { appear: '2.8', enter: 'grow', ed: 2.6, et: 0.5, name: 'Kablo bağı' });
+  part('BTP', place(bx(5.0, 0.1, 5.0, '#f2f0ea'), [BAT_R[0], BAT_R[1] - 0.85, BAT_R[2]]), { appear: '2.9', enter: 'grow', ed: 0.1, et: 0.4, name: 'Çift taraflı bant' });
+
+  /* ======== AŞAMA 3: ALT SENSÖRLER, ÖN SENSÖR ======== */
+  part('RULER', place(mkRuler(), [7.1, 3.0, 5.4], [HALF, 0, 0]), { appear: '3.1', vanish: '3.2', enter: 'grow', ed: 0.3, et: 0.6, name: 'Cetvel' });
+  note('3.1', [7.1, 4.42, 5.4], 'plaka altı ≈ 44 mm', 1.0);
+  note('3.1', [7.1, 0.05, 5.4], 'zemin', 1.0);
+  note('3.1', [7.0, 2.2, 3.4], '44 − 34 = 10 mm → 1 ara somun', 2.2);
+  const scIds = [];
+  KYB.forEach((b, i) => {
+    part('STD' + i, place(mkStandoff(2.5), [b.hx, 4.4, b.hz]), { appear: '3.2', enter: 'slide', eo: [0, -3, 0], ed: 0.2 + 0.12 * i, et: 0.5, name: '25 mm aralayıcı' });
+    scIds.push(screw('SC' + i, [b.hx, 4.7, b.hz], [0, 0, 0], 0.8, '3.2', 1.3 + 0.75 * i, 0.55).id);
+    nut('NU' + i, [b.hx, 1.78, b.hz], [0, 0, 0], '3.2', 5.9 + 0.12 * i, [b.hx, 0.9, b.hz], 0.6);
+    nut('NB' + i, [b.hx, 1.38, b.hz], [0, 0, 0], '3.2', 9.1 + 0.12 * i, [b.hx, 0.5, b.hz], 0.5);
+    part('STK' + i, place(mkSticker('S' + (i + 1)), kyAt(b, -1.05, -0.25, 1.67), [0, -b.a, 0]), { appear: '3.3', enter: 'pop', ed: 0.3 + 0.25 * i, et: 0.45, name: 'S' + (i + 1) + ' etiketi' });
+    note('3.3', kyAt(b, 0.6, 0, 0.25), 'S' + (i + 1), 0.3 + 0.25 * i);
+  });
+  driverTrack('3.2', scIds);
+  note('3.2', kyAt(KYB[5], 0.6, 0, 0.35), 'LED ucu ≈ 7,5 mm', 10.0);
+  /* sıcak silikon: alt kulağı saran küçük kubbe (kulak plakada, gövdenin altı boşta) */
+  const glueDome = mesh(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, HALF), mat('#f4f1e8', { roughness: 0.2, transparent: true, opacity: 0.88 }));
+  glueDome.scale.set(0.34, 0.27, 0.5);
+  part('GLUE', place(grp(glueDome), [G53_R[0], PTOP, 0]), { appear: '3.4', enter: 'grow', ed: 2.2, et: 0.5, name: 'Sıcak silikon (alt kulak)' });
+  note('3.4', add3(G53_R, [0.5, 1.75, 0]), 'pin uçları öne, VCC’ler altta', 2.4);
+
+  /* ======== AŞAMA 4: KABLOLAR VE KARTLAR (PLAKANIN ÜSTÜ) ======== */
+  const rd = k => 0.2 + 0.15 * k;
+  [['rLr', ML_R, -1, true, 25], ['rLb', ML_R, -1, false, 26], ['rRr', MR_R, 1, true, 28], ['rRb', MR_R, 1, false, 27]].forEach(([id, M, sz, red, col], k) => {
+    const base = riserBase(M, sz, red);
+    wire(id, freeEnd(base), red ? WC.red : WC.black, '4.1', { b: 'M', d: rd(k), t: 1.0, name: `${sz < 0 ? 'Sol' : 'Sağ'} motor ${red ? 'kırmızı' : 'siyah'} → ${col}. sütun j`, morph: { s: '6.2', pts: toHole(base, H(col, 'j'), BBTOP + 2.15), d: 0.3 + 0.5 * k, t: 1.2 } });
+  });
+  /* GY-53 kabloları: [id, pin (k), sıra (−1 sol / +1 sağ), renk, hedef, serbest uç x, z, ad]. Serbest uçlar breadboard’un önünde,
+     KY-033 kablolarının çıktığı yarıklardan (x ≈ 8) uzakta */
+  const VL = [['vSDA', 2, -1, WC.blue, H(6, 'b'), 7.25, -1.95, 'GY-53 SDA → 6. sütun b'], ['vSCL', 3, -1, WC.yellow, H(7, 'b'), 7.6, -1.95, 'GY-53 SCL → 7. sütun b'],
+    ['vGND', 4, -1, WC.black, H(28, 'rn'), 9.05, -1.95, 'GY-53 GND → arka − ray'], ['vVCC', 5, -1, WC.red, H(27, 'rp'), 8.75, -2.25, 'GY-53 VCC → arka + ray'],
+    ['vPS', 0, 1, WC.green, H(30, 'rn'), 7.4, 1.95, 'GY-53 PS → arka − ray (I2C modu)']];
+  VL.forEach(([id, k, side, col, h, fx, fz, name], n) => {
+    wire(id, vlFree(k, side, fx, fz), col, '4.1', { a: 'F', b: 'M', d: rd(4 + n), t: 0.9, name, morph: { s: '7.5', pts: toHole(vlBack(k, side), h, BBTOP + 2.55), d: 1.6 + 0.5 * n, t: 1.2 } });
+  });
+  note('4.1', [G53_R[0] + 2.4, G53_R[1] + 1.2, 0], 'kablolar yana kıvrılır, sensörün önü açık', 2.0);
+  note('4.3', add3(H(1, 'c'), [0, 0.9, 0]), 'pin 1 · GP0', 1.8);
+  note('4.3', add3(H(1, 'h'), [0, 0.9, 0]), 'pin 40 · VBUS', 2.2);
+  note('4.4', add3(H(22, 'h'), [0, 0.9, 0]), 'VM', 1.8);
+  note('4.4', add3(H(22, 'd'), [0, 0.9, 0]), 'PWMA', 2.1);
+  part('TLF', place(mkTapeLabel('MOTOR 6 V · SENSÖR YOK', '#f4caa0', 4.6), [BBX + 2.52, BBTOP + 0.012, 1.0]), { appear: '4.5', enter: 'grow', ed: 0.4, et: 0.6, name: 'Ray etiketi: MOTOR PİLİ 6 V' });
+  part('TLR', place(mkTapeLabel('3,3 V', '#cfe6d6', 2.4), [BBX - 2.52, BBTOP + 0.012, 1.0]), { appear: '4.5', enter: 'grow', ed: 1.2, et: 0.6, name: 'Ray etiketi: 3,3 V' });
+  note('4.5', add3(H(14, 'fp'), [0, 0.6, 0]), 'ön raylar: MOTOR PİLİ 6 V', 0.6);
+  note('4.5', add3(H(14, 'rp'), [0, 0.6, 0]), 'arka raylar: 3,3 V', 1.4);
+  note('4.6', add3(MH(9, 'j'), [0, 1.0, 0]), 'VCC_IN · 9', 3.3);
+  note('4.6', add3(MH(14, 'a'), [0, 1.6, 0]), 'buzzer VCC · 14', 4.0);
+  part('FOAMPI', place(mkFoam(3.5, 1.8), [PI_R[0], PI_R[1] - 0.21, PI_R[2]]), { appear: '4.7', enter: 'grow', ed: 0.2, et: 0.4, name: 'Köpük bant' });
+
+  /* ======== AŞAMA 5: GÜÇ ======== */
+  [['bWr', true, H(7, 'fp'), 'Pil + → ön + ray'], ['bWb', false, H(8, 'fn'), 'Pil − → ön − ray']].forEach(([id, red, h, name], k) => {
+    const z = BAT_R[2] + (red ? -0.25 : 0.25), j = [BAT_R[0] + 3.75, BAT_R[1] + 0.2, z];
+    wire(id, toHole([j, [j[0] + 0.5, j[1] + 0.02, z], [j[0] + 1.1, j[1] + 0.15, z + 0.02]], h, BBTOP + 2.35), red ? WC.red : WC.black, '5.1', { b: 'M', d: 0.3 + 0.8 * k, t: 1.1, name });
+  });
+  note('5.2', [MBX + 0.6, BBTOP + 0.9, mcolZ(16)], 'katot (gri çizgi) → VSYS', 1.8);
+  note('5.2', [MBX - 0.6, BBTOP + 0.75, mcolZ(16)], 'anot → Pi 5 V (8.2)', 2.2);
+  jumper('w52', MH(16, 'j'), H(2, 'j'), WC.red, '5.2', 2.6, 0, 'Diyot katodu → Pico VSYS (pin 39)');
+  jumper('w53a', H(3, 'j'), H(4, 'fn'), WC.black, '5.3', 0.2, 0, 'Pico GND (pin 38) → ön − ray');
+  jumper('w53b', H(22, 'j'), H(22, 'fp'), WC.red, '5.3', 0.9, 0, 'Sürücü VM → ön + ray');
+  jumper('w53c', H(24, 'j'), H(25, 'fn'), WC.black, '5.3', 1.6, 0, 'Sürücü GND → ön − ray');
+  jumper('w54a', H(5, 'i'), H(5, 'rp'), WC.red, '5.4', 0.2, BBTOP + 2.15, 'Pico 3V3(OUT) (pin 36) → arka + ray');
+  jumper('w54b', H(3, 'a'), H(3, 'rn'), WC.black, '5.4', 0.9, 0, 'Pico GND (pin 3) → arka − ray');
+  jumper('w54c', H(23, 'i'), H(23, 'rp'), WC.red, '5.4', 1.6, BBTOP + 2.25, 'Sürücü VCC → arka + ray');
+  jumper('w54d', H(29, 'a'), H(29, 'rn'), WC.black, '5.4', 2.3, 0, 'Sürücü GND → arka − ray');
+  track('5.5', 'probeR', [{ t: 0.9, p: add3(H(10, 'fp'), [1.5, 3.5, 1]) }, { t: 1.5, p: add3(H(10, 'fp'), [0, 0.05, 0]) }, { t: 3.5, p: add3(H(10, 'fp'), [0, 0.05, 0]) }, { t: 4.1, p: add3(H(14, 'rp'), [0, 0.05, 0]) }, { t: 6.1, p: add3(H(14, 'rp'), [0, 0.05, 0]) }, { t: 6.7, p: add3(H(14, 'rp'), [1.5, 3.5, 1]) }]);
+  track('5.5', 'probeB', [{ t: 0.9, p: add3(H(11, 'fn'), [1.5, 3.5, -1]) }, { t: 1.5, p: add3(H(11, 'fn'), [0, 0.05, 0]) }, { t: 3.5, p: add3(H(11, 'fn'), [0, 0.05, 0]) }, { t: 4.1, p: add3(H(15, 'rn'), [0, 0.05, 0]) }, { t: 6.1, p: add3(H(15, 'rn'), [0, 0.05, 0]) }, { t: 6.7, p: add3(H(15, 'rn'), [1.5, 3.5, -1]) }]);
+  note('5.5', add3(H(10, 'fp'), [0, 1.6, 0]), '≈ 6 V', 1.7, 3.6);
+  note('5.5', add3(H(14, 'rp'), [0, 1.6, 0]), '≈ 3,3 V', 4.3, 6.3);
+
+  /* ======== AŞAMA 6: MOTOR KONTROL ======== */
+  const mc = [[11, 'a', 22, 'a', WC.orange, 'GP8 → PWMA'], [12, 'b', 23, 'b', WC.yellow, 'GP9 → AIN2'], [14, 'a', 24, 'a', WC.green, 'GP10 → AIN1'], [15, 'b', 25, 'b', WC.white, 'GP11 → STBY'],
+    [16, 'a', 26, 'a', WC.blue, 'GP12 → BIN1'], [17, 'b', 27, 'b', WC.purple, 'GP13 → BIN2'], [19, 'a', 28, 'a', WC.gray, 'GP14 → PWMB'], [18, 'b', 29, 'b', WC.black, 'GND → GND']];
+  mc.forEach(([c1, r1, c2, r2, col, nm], k) => jumper('w61_' + k, H(c1, r1), H(c2, r2), col, '6.1', 0.2 + 0.55 * k, BBTOP + 1.9 + 0.12 * k, 'Kontrol kablosu ' + nm));
+
+  /* ======== AŞAMA 7: SİNYAL KABLOLARI ======== */
+  const SIG = [H(20, 'i'), H(19, 'j'), H(17, 'i'), H(16, 'j'), H(15, 'i'), H(14, 'j')];
+  const SCOL = [WC.yellow, WC.green, WC.blue, WC.orange, WC.white, WC.purple];
+  KYB.forEach((b, i) => {
+    const side = i < 3 ? -1 : 1, li = side < 0 ? i : 5 - i, din = [-b.u[0], 0, -b.u[1]];
+    [['G', WC.black, H(8 + i, 'rn'), '7.1'], ['V+', WC.red, H(8 + i, 'rp'), '7.1'], ['S', SCOL[i], SIG[i], '7.2']].forEach(([nm, col, tgt, sid], k) => {
+      const n = li * 3 + k, tip = kyAt(b, -2.62, (k - 1) * P, 1.38), e = add3(tip, mul3(din, 1.5));
+      const sx = 8.0 + ((n % 3) - 1) * 0.08, sz2 = side * (2.6 + (Math.floor(n / 3) - 1) * 0.4);
+      const ly = 3.92 + 0.03 * n;
+      const pts = pinStart(tip, din).concat([[e[0], 2.1, e[2]], [e[0], ly, e[2]], [(e[0] + sx) / 2, ly + 0.05, (e[2] + sz2) / 2], [sx, ly + 0.1, sz2], [sx, 4.55, sz2], [sx, 5.1, sz2]]);
+      const d = sid === '7.1' ? 0.2 + (i * 2 + (nm === 'G' ? 0 : 1)) * 0.38 : 0.2 + i * 0.55;
+      wire('ky' + i + 'GVS'[k], toHole(pts, tgt, BBTOP + 1.45 + 0.05 * n), col, sid, { a: 'F', b: 'M', d, t: 1.1, name: `S${i + 1} ${nm} → ` + (nm === 'S' ? ['GP16', 'GP17', 'GP18', 'GP19', 'GP20', 'GP21'][i] : nm === 'V+' ? 'arka + ray' : 'arka − ray') });
+    });
+  });
+  [['L', -1, H(16, 'rp'), H(16, 'rn'), H(4, 'a'), WC.white, 'GP2'], ['R', 1, H(17, 'rp'), H(17, 'rn'), H(5, 'a'), WC.purple, 'GP3']].forEach(([sfx, sz, vT, gT, dT, dcol, gp], m) => {
+    [['VCC', WC.red, vT], ['GND', WC.black, gT], ['D0', dcol, dT]].forEach(([nm, col, tgt], k) => {
+      const pz = 3.6 * sz + (k - 1.5) * P, xs = 0.9 + (k - 1) * 0.2 + (sz < 0 ? -0.05 : 0.05), zs = sz * 0.25;
+      const tip = [3.3 - 0.33, 1.6, pz];
+      const pts = pinStart(tip, [-1, 0, 0]).concat([[1.5, 1.8, pz * 0.8], [xs + 0.6, 2.3, pz * 0.4], [xs + 0.2, 3.0, zs], [xs, 3.6, zs], [xs, 4.2, zs], [xs, 4.55, zs], [xs, 5.15, zs]]);
+      wire('en' + sfx + nm, toHole(pts, tgt, BBTOP + 1.35), col, '7.3', { a: 'F', b: 'M', d: 0.2 + (m * 3 + k) * 0.45, t: 1.1, name: `${sfx === 'L' ? 'Sol' : 'Sağ'} hız sensörü ${nm} → ` + (nm === 'D0' ? gp : nm === 'VCC' ? 'arka + ray' : 'arka − ray') });
+    });
+  });
+  jumper('w74a', H(25, 'rp'), MH(9, 'h'), WC.red, '7.4', 0.2, BBTOP + 1.85, '3,3 V → GY-87 VCC_IN');
+  jumper('w74b', H(26, 'rn'), MH(7, 'h'), WC.black, '7.4', 0.9, BBTOP + 2.05, 'GND → GY-87 GND');
+  jumper('w74c', MH(9, 'g'), MH(14, 'c'), WC.red, '7.4', 1.6, BBTOP + 1.45, '3,3 V → buzzer VCC');
+  jumper('w74d', MH(7, 'g'), MH(12, 'c'), WC.black, '7.4', 2.2, BBTOP + 1.6, 'GND → buzzer GND');
+  jumper('w75a', MH(5, 'h'), H(6, 'a'), WC.blue, '7.5', 0.2, BBTOP + 1.75, 'GY-87 SDA → GP4');
+  jumper('w75b', MH(6, 'h'), H(7, 'a'), WC.yellow, '7.5', 0.9, BBTOP + 1.95, 'GY-87 SCL → GP5');
+  jumper('w76', MH(13, 'd'), H(12, 'j'), WC.orange, '7.6', 0.3, BBTOP + 2.35, 'Buzzer I/O → GP22');
+  note('7.7', add3(PICO_R, [0, 1.6, 0]), 'I2C: 0x29 0x68 0x77', 1.2);
+
+  /* ======== AŞAMA 8: PI ======== */
+  [[2, MH(16, 'a'), WC.red, 'Pi pin 2 5 V → diyot anodu (mini 16. sütun a)', 'pin 2 · 5 V'], [8, H(2, 'b'), WC.yellow, 'Pi pin 8 TXD → GP1 (pin 2)', 'pin 8 · TXD'],
+   [10, H(1, 'b'), WC.green, 'Pi pin 10 RXD → GP0 (pin 1)', 'pin 10 · RXD'], [6, H(3, 'b'), WC.black, 'Pi pin 6 GND → Pico GND (pin 3)', 'pin 6 · GND']].forEach(([n, tgt, col, name, lbl], k) => {
+    const tip = PIPIN(n);
+    wire('ua' + n, toHole(pinStart(tip, [0, 1, 0]), tgt, BBTOP + 2.15 + 0.1 * k, 3), col, '8.2', { a: 'F', b: 'M', d: 0.3 + 0.8 * k, t: 1.1, name });
+    note('8.2', add3(tip, [0, 1.7, 0]), lbl, 0.3 + 0.8 * k);
+  });
+  wire('USB', [[-8.65, 5.85, 7.0], [-8.65, 5.95, 7.7], [-8.68, 6.6, 8.2], [-8.72, 7.45, 8.0], [-8.72, 7.35, 7.3], [-8.7, 7.3, 6.4]], '#1d1e21', '8.3',
+    { a: 'A', b: 'U', r: 0.14, d: 0.3, t: 2.0, name: 'micro-USB kablo: powerbank USB-A → Pi PWR IN' });
+  note('8.3', [-8.7, 8.0, 5.4], 'PWR IN', 2.1);
+}
+
+/* ---- kamera hazır görünümleri: [konum, hedef] ---- */
+const CAMS = {
+  TABLE: [[0, 44, 68], [0, 0, 30]], B_JUMP: [[11.5, 6, -9], [6.2, 0.3, -14.8]], B_MOT: [[9.5, 7.5, -7.5], [1.0, 1.2, -18.2]],
+  B_BATT: [[4, 7.5, -24.5], [-3.5, 1, -31.3]], JIG: [[11.5, 7.5, -23], [4.8, 1, -30.2]], JIG_TB: [[11, 7, -19.5], [4.6, 1.1, -26.0]],
+  JIG_53: [[11.6, 6.6, -22.4], [4.5, 1.1, -28.25]], TEST: [[-17.5, 15, -6.5], [-18.2, 0.6, -21.8]], INSP: [[6, 8, -20], [-1, 0.9, -26.8]], R_PLATES: [[20, 24, 36], [1, 1.5, 11]],
+  R_LEFT: [[5, 6.5, -21], [1.5, 3.4, -4.5]], R_RIGHT: [[5, 6.5, 21], [1.5, 3.4, 4.5]], R_WHEELS: [[14, 12, -20], [2.5, 3.3, 0]],
+  R_CASTER: [[-24, 3.0, 9], [CASX, 2, 0]], R_ENC: [[19, 2.0, 10], [3.3, 3.4, 0]], R_DECK: [[6, 18, -18], [-6.6, 7.2, -2.4]],
+  R_DECK2: [[-20, 15, 13], [-6.6, 5.9, 0]], R_MEAS: [[14, 4, 21], [7.2, 2.3, 3.5]], R_LS: [[22, 3.2, 9], [9.0, 1.6, 0]],
+  R_FRONT: [[19.5, 9.2, 7.5], [9.1, 5.9, 0]], R_ISO: [[18, 15, 17], [2, 4.8, 0]], R_ISO2: [[-16, 13, 21], [-7.6, 6.6, 5.0]],
+  R_TOP: [[10, 20, 4], [0.5, 5.4, 0]], BB: [[13.5, 13, 5], [BBX, 5.6, 0.4]], BB_L: [[12, 10.5, -6], [BBX - 0.1, 5.6, -1.6]],
+  BB_R: [[12, 10.5, 9], [BBX + 0.1, 5.6, 2.5]], BB_FRONT: [[15, 8.5, 1], [5.2, 5.5, 0]], MINI: [[5, 12, 9], [-1.5, 5.8, 0]],
+  PI_V: [[2, 14, 14], [-5.6, 6.8, 3.0]], R_FULL: [[24, 17, 20], [0, 4.6, 0]], R_REAR: [[-22, 10, 10], [-2.5, 4.6, 0]]
+};
+
+/* ================= MOTOR: ZAMAN, KAMERA, ETİKET, GİRDİ ================= */
+const TOOLS = {}, DUR = [];
+let T = 0, playing = false, dirty = true, tween = null, lastNow = 0, orbitHold = 0, showAll = false;
+const cam = { t: [0, 0, 0], r: 50, th: 0, ph: 1 };
+let labelEls = [], hlBoxes = [], tapBox = null, tapUntil = 0, leadCtx = null, leadCol = '#16181b', ACC = 0xe2671f;
+const stageEl = $('#stage'), lblLayer = $('#labels'), tapEl = $('#tap'), badge = $('#badge'), progEl = $('#prog'), zoomBtn = $('#zoom');
+let tapPart = null;
+let _pose, _qs, _qt, _ax, _axz, _v, _box;
+const ptrs = new Map();
+
+function buildTools() {
+  TOOLS.iron = place(mkIron(), [0, 0, 0], [0.35, 0, -0.6]);
+  TOOLS.cutter = place(mkCutter(), [0, 0, 0], [0.3, 0, -0.5]);
+  TOOLS.driver = mkDriver();
+  TOOLS.probeR = place(mkProbe('#d23b3b'), [0, 0, 0], [0.3, 0, -0.35]);
+  TOOLS.probeB = place(mkProbe('#1d1e21'), [0, 0, 0], [-0.3, 0, -0.35]);
+  for (const k in TOOLS) { TOOLS[k].visible = false; scene.add(TOOLS[k]); }
+}
+
+/* ---- poz hesabı: (adım, zaman) → konum + dönüş ---- */
+function poseAt(p, c, t, out) {
+  let P0 = p.p0, Q0 = p.q0;
+  for (const k of p.keys) {
+    if (k.si > c) break;
+    const Pk = k.p || P0, Qk = k.q || Q0;
+    if (k.si === c) {
+      const u = k.t > 0 ? (t - k.d) / k.t : 1;
+      if (u < 1) {
+        const sP = k.from || P0;
+        if (u <= 0) { out.pos = sP; out.q.copy(Q0); out.spin = 0; return out; }
+        const e = ease(u);
+        let pos = lerp3(sP, Pk, e);
+        if (k.a === 'fly') { const L = k.lift !== null ? k.lift : Math.min(6, 1 + len3(sub3(Pk, sP)) * 0.18); pos = [pos[0], pos[1] + Math.sin(Math.PI * e) * L, pos[2]]; }
+        out.pos = pos; out.q.copy(Q0).slerp(Qk, e);
+        out.spin = k.a === 'screw' ? (1 - e) * k.turns * Math.PI * 2 : 0;
+        return out;
+      }
+    }
+    P0 = Pk; Q0 = Qk;
+  }
+  out.pos = P0; out.q.copy(Q0); out.spin = 0;
+  return out;
+}
+function apply(c, t) {
+  for (const p of PARTS) {
+    let vis = p.ai <= c && c <= p.vi, ent = 1, ext = 0;
+    if (vis && c === p.vi) {
+      if (!p.exit) vis = false;
+      else { const u = (t - p.xd) / Math.max(p.xt, 0.001); if (u >= 1) vis = false; else ext = clamp(u, 0, 1); }
+    }
+    if (vis && c === p.ai && p.enter) { const u = (t - p.ed) / Math.max(p.et, 0.001); if (u <= 0) vis = false; else ent = Math.min(1, u); }
+    p.obj.visible = vis;
+    if (!vis) continue;
+    poseAt(p, c, t, _pose);
+    const o = p.obj;
+    let pos = _pose.pos, s = 1;
+    o.quaternion.copy(_pose.q);
+    if (_pose.spin) o.quaternion.multiply(_qs.setFromAxisAngle(_ax, _pose.spin));
+    if (ent < 1) {
+      const e = ease(ent);
+      if (p.enter === 'grow') s = e;
+      else if (p.enter === 'pop') s = backOut(ent);
+      else if (p.enter === 'drop' || p.enter === 'slide') pos = add3(pos, mul3(p.eo, 1 - e));
+    }
+    if (ext > 0) {
+      const e = ease(ext);
+      if (p.exit === 'shrink') s *= 1 - e;
+      else if (p.exit === 'lift' || p.exit === 'slide') { pos = add3(pos, mul3(p.xo, e)); if (p.exit === 'lift') s *= 1 - e * e; }
+      else if (p.exit === 'peel') { pos = add3(pos, [e * 2.5, e * 3.2, 0]); o.quaternion.multiply(_qs.setFromAxisAngle(_axz, -e * 1.1)); s *= 1 - e * e * 0.9; }
+    }
+    o.position.set(pos[0], pos[1], pos[2]);
+    o.scale.setScalar(Math.max(0.001, s));
+    if (p.w) wireState(p, c, t, p.enter === 'draw' && c === p.ai ? ease(ent) : 1);
+  }
+}
+function resample(pts, n) { return curveOf(pts).getSpacedPoints(n - 1).map(v => [v.x, v.y, v.z]); }
+function wireState(p, c, t, df) {
+  const w = p.w;
+  let mode = 'A', u = 0;
+  if (w.B && c >= w.msi) { if (c > w.msi) mode = 'B'; else { u = (t - w.md) / w.mt; mode = u <= 0 ? 'A' : u >= 1 ? 'B' : 'M'; } }
+  if (mode === 'M') {
+    if (!w.rA) { w.rA = resample(w.A, 48); w.rB = resample(w.B, 48); }
+    const e = ease(u), pts = w.rA.map((a, i) => lerp3(a, w.rB[i], e));
+    if (w.tmp) w.tmp.dispose();
+    w.tmp = tubeGeo(pts, w.r); w.m.geometry = w.tmp; w.mode = 'M'; setCaps(w, pts);
+  } else if (w.mode !== mode) {
+    w.m.geometry = mode === 'A' ? w.gA : w.gB; w.mode = mode; setCaps(w, mode === 'A' ? w.A : w.B);
+  }
+  const g = w.m.geometry, n = g.parameters.tubularSegments;
+  if (df < 1) g.setDrawRange(0, Math.floor(df * n) * 36); else g.setDrawRange(0, Infinity);
+  if (w.ca) w.ca.visible = df > 0.02;
+  if (w.cb) w.cb.visible = df > 0.97;
+}
+
+/* ---- aletler ---- */
+function pathAt(path, t) {
+  const n = path.length;
+  if (t <= path[0].t) return { p: path[0].p, q: path[0].q || null };
+  if (t >= path[n - 1].t) return { p: path[n - 1].p, q: path[n - 1].q || null };
+  let i = 0;
+  while (i < n - 2 && t >= path[i + 1].t) i++;
+  const a = path[i], b = path[i + 1], dt = b.t - a.t, u = dt > 1e-6 ? ease((t - a.t) / dt) : 1;
+  const q = a.q && b.q ? _qt.copy(a.q).slerp(b.q, u) : (a.q || b.q || null);
+  return { p: lerp3(a.p, b.p, u), q };
+}
+function updateTools(c, t) {
+  for (const k in TOOLS) TOOLS[k].visible = false;
+  const tr = TRACK[c];
+  if (!tr) return;
+  for (const x of tr) {
+    const pth = x.path;
+    if (t < pth[0].t || t > pth[pth.length - 1].t) continue;
+    const o = TOOLS[x.tool], r = pathAt(pth, t);
+    o.visible = true; o.position.set(r.p[0], r.p[1], r.p[2]);
+    if (r.q) o.quaternion.copy(r.q);
+  }
+}
+
+/* ---- etkiler: pil anahtarı, tekerlek, LED'ler ---- */
+function fxApply(c, t) {
+  const id = STEPS[c].id, st = stageOf(STEPS[c]);
+  const bat = id === '5.5' ? (t > 0.4 && t < 6.6) : (id === '6.3' || id === '7.7') ? true : id === '8.4' ? t > 2.4 : false;
+  const pb = id === '8.4' && t > 0.6;   // önce powerbank: Pi ve (diyot üzerinden) Pico birlikte açılır
+  PID.BAT.obj.userData.knob.position.x = bat ? 2.0 : 1.6;
+  let wa = 0;
+  if (id === '6.3') wa = clamp(t - 1.2, 0, 2.6) * 7.5;
+  else if (id === '7.7') wa = clamp(t - 3.0, 0, 5) * 1.6;
+  PID.WL.obj.userData.spin.rotation.y = -wa;
+  PID.WR.obj.userData.spin.rotation.y = -wa;
+  setLed('ky', (id === '7.7' && t > 1.2) || (id === '8.4' && t > 1.2));
+  setLed('enc', (id === '7.7' && t > 3.0 && Math.floor(wa * 20 / (Math.PI * 2)) % 2 === 0) || (id === '8.4' && t > 1.2));
+  setLed('gy', (id === '7.7' && t > 0.8) || (id === '8.4' && t > 1.2));
+  setLed('pico', id === '8.4' && t > 1.0);
+  setLed('pb', pb);
+  setLed('pi', pb && t > 1.2 && Math.sin(t * 9) > -0.2);
+  badge.hidden = st < 5;
+  badge.textContent = 'Motor pili: ' + (bat ? 'AÇIK' : 'KAPALI') + (st === 8 ? ' · Powerbank: ' + (pb ? 'AÇIK' : 'KAPALI') : '');
+  badge.classList.toggle('on', bat);
+}
+
+/* ---- süre hesabı ---- */
+function computeDur() {
+  for (let i = 0; i < N; i++) DUR[i] = 1.4;
+  const up = (i, v) => { if (i >= 0 && i < N && v + 0.5 > DUR[i]) DUR[i] = v + 0.5; };
+  for (const p of PARTS) {
+    for (const k of p.keys) up(k.si, k.d + k.t);
+    if (p.enter) up(p.ai, p.ed + p.et);
+    if (p.exit && p.vi < N) up(p.vi, p.xd + p.xt);
+    if (p.w && p.w.B) up(p.w.msi, p.w.md + p.w.mt);
+  }
+  for (const k in TRACK) for (const x of TRACK[k]) up(+k, x.path[x.path.length - 1].t);
+  for (const k in NOTES) for (const n of NOTES[k]) up(+k, n.a + 1.0);
+  up(si('5.5'), 6.8); up(si('6.3'), 4.0); up(si('7.7'), 8.2); up(si('8.4'), 5.0);
+}
+
+/* ---- kamera ---- */
+function camFromPreset(name) {
+  const c = CAMS[name] || CAMS.R_FULL, d = sub3(c[0], c[1]), r = len3(d);
+  return { t: c[1].slice(), r, th: Math.atan2(d[0], d[2]), ph: Math.acos(clamp(d[1] / r, -1, 1)) };
+}
+function startTween(b) {
+  const a = { t: cam.t.slice(), r: cam.r, th: cam.th, ph: cam.ph };
+  const dth = ((b.th - a.th) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  tween = { a, b, dth, t0: performance.now(), dur: 1100 };
+  dirty = true;
+}
+const aspectK = () => Math.pow(Math.max(1, 1.3 / (camera.aspect || 1)), 0.85);
+function setCamera() {
+  const r = cam.r * aspectK(), sp = Math.sin(cam.ph);
+  camera.position.set(cam.t[0] + r * sp * Math.sin(cam.th), cam.t[1] + r * Math.cos(cam.ph), cam.t[2] + r * sp * Math.cos(cam.th));
+  camera.lookAt(cam.t[0], cam.t[1], cam.t[2]);
+}
+function pan(dx, dy) {
+  const s = cam.r * 0.0017 * aspectK();
+  const rx = Math.cos(cam.th), rz = -Math.sin(cam.th);
+  const ux = -Math.cos(cam.ph) * Math.sin(cam.th), uy = Math.sin(cam.ph), uz = -Math.cos(cam.ph) * Math.cos(cam.th);
+  cam.t = [cam.t[0] - rx * dx * s + ux * dy * s, cam.t[1] + uy * dy * s, cam.t[2] - rz * dx * s + uz * dy * s];
+}
+
+/* ---- etiketler ve vurgular ---- */
+function visibleChain(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+const shortName = s => s.split(' (')[0];
+function setLabels() {
+  for (const L of labelEls) L.el.remove();
+  labelEls = [];
+  const ids = showAll ? PARTS.filter(p => p.major).map(p => p.id) : (STEPS[cur].lab || []);
+  const add = (o, tx, cls) => { const el = document.createElement('div'); el.className = cls; el.textContent = tx; lblLayer.appendChild(el); o.el = el; o.w = 0; labelEls.push(o); };
+  for (const id of ids) if (PID[id] && PID[id].name) add({ part: PID[id] }, shortName(PID[id].name), 'lb');
+  for (const n of (NOTES[cur] || [])) add({ note: n }, n.tx, 'lb note');
+}
+function updateLabels() {
+  const W = stageEl.clientWidth, Hh = stageEl.clientHeight, ctx = leadCtx;
+  if (ctx) ctx.clearRect(0, 0, W, Hh);
+  const items = [];
+  for (const L of labelEls) {
+    let pos = null;
+    if (L.note) { if (T >= L.note.a && T <= L.note.b) pos = L.note.at; }
+    else if (visibleChain(L.part.obj)) {
+      _box.setFromObject(L.part.obj);
+      if (!_box.isEmpty()) pos = [(_box.min.x + _box.max.x) / 2, _box.max.y + 0.1, (_box.min.z + _box.max.z) / 2];
+    }
+    if (pos) { _v.set(pos[0], pos[1], pos[2]).project(camera); if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) pos = null; }
+    if (!pos) { L.el.style.display = 'none'; continue; }
+    items.push({ L, sx: (_v.x * 0.5 + 0.5) * W, sy: (-_v.y * 0.5 + 0.5) * Hh });
+  }
+  items.sort((a, b) => a.sy - b.sy);
+  const placed = [];
+  for (const it of items) {
+    const el = it.L.el;
+    el.style.display = '';
+    if (!it.L.w) { it.L.w = el.offsetWidth; it.L.h = el.offsetHeight; }
+    const w = it.L.w, h = it.L.h;
+    let x = it.sx + 9, y = it.sy - h - 9;
+    if (x + w > W - 4) x = it.sx - 9 - w;
+    x = clamp(x, 4, Math.max(4, W - w - 4));
+    for (let k = 0; k < 10; k++) {
+      const hit = placed.find(r => x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 3 && y + h + 3 > r.y);
+      if (!hit) break;
+      y = hit.y + hit.h + 4;
+    }
+    y = clamp(y, 4, Math.max(4, Hh - h - 4));
+    placed.push({ x, y, w, h });
+    el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    if (ctx) {
+      const ex = x < it.sx ? x + w : x, ey = y + h / 2;
+      ctx.beginPath(); ctx.moveTo(it.sx, it.sy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.beginPath(); ctx.arc(it.sx, it.sy, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+function newBox(obj, col, op) {
+  const b = new THREE.BoxHelper(obj, col);
+  b.material.depthTest = false; b.material.transparent = true; b.material.opacity = op; b.renderOrder = 6;
+  scene.add(b); return b;
+}
+function setHL() {
+  for (const b of hlBoxes) { scene.remove(b); b.geometry.dispose(); }
+  hlBoxes = [];
+  if (cur === 0) return;
+  for (const id of (STEPS[cur].lab || []).slice(0, 6)) { const p = PID[id]; if (p && !p.w) { const b = newBox(p.obj, ACC, 0.7); b.userData.part = p; hlBoxes.push(b); } }
+}
+function updateHL() {
+  for (const b of hlBoxes) { const o = b.userData.part.obj; b.visible = visibleChain(o); if (b.visible) b.update(); }
+  if (tapBox) { tapBox.visible = visibleChain(tapBox.userData.part.obj); if (tapBox.visible) tapBox.update(); }
+}
+
+/* ---- dokunarak tanıma ---- */
+function tapAt(cx, cy) {
+  const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  const hits = ray.intersectObjects(scene.children, true);
+  for (const h of hits) {
+    if (!h.object.isMesh) continue;
+    const pid = h.object.userData.pid;
+    if (!pid || !visibleChain(h.object) || !PID[pid] || !PID[pid].name) continue;
+    showTap(PID[pid]); return;
+  }
+  showTap(null);
+}
+function showTap(p) {
+  if (tapBox) { scene.remove(tapBox); tapBox.geometry.dispose(); tapBox = null; }
+  tapPart = p;
+  zoomBtn.hidden = !p;
+  if (!p) tapEl.textContent = 'Bir parçaya dokunun: adı burada yazar.';
+  else { tapEl.innerHTML = '<b>' + esc(p.name) + '</b>'; tapBox = newBox(p.obj, 0x2f6fd6, 0.95); tapBox.userData.part = p; tapUntil = performance.now() + 2600; }
+  dirty = true;
+}
+/* dokunulan parçaya yaklaş: kutusunun merkezine ve boyuna göre */
+function focusPart(p) {
+  if (!p || !visibleChain(p.obj)) return;
+  _box.setFromObject(p.obj);
+  if (_box.isEmpty()) return;
+  const c = [(_box.min.x + _box.max.x) / 2, (_box.min.y + _box.max.y) / 2, (_box.min.z + _box.max.z) / 2];
+  const size = Math.max(_box.max.x - _box.min.x, _box.max.y - _box.min.y, _box.max.z - _box.min.z);
+  startTween({ t: c, r: clamp(size * 2.4 + 2.5, 3.5, 45), th: cam.th, ph: Math.min(cam.ph, 1.15) });
+  orbitHold = performance.now() + 8000;
+}
+
+/* ---- tema ---- */
+function applyTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
+  const bg = g('--stage', '#e6e8ea');
+  scene.background = new THREE.Color(bg);
+  scene.fog = new THREE.Fog(bg, 95, 240);
+  ground.material.color.set(g('--table', '#d9d4c9'));
+  tray.material.color.set(g('--sheet', '#f3f0e8'));
+  leadCol = g('--ink', '#16181b');
+  ACC = new THREE.Color(g('--acc', '#e2671f')).getHex();
+  if (leadCtx) { leadCtx.strokeStyle = leadCol; leadCtx.fillStyle = leadCol; leadCtx.lineWidth = 1; }
+  setHL();
+  dirty = true;
+}
+
+/* ---- döngü ---- */
+let dead = false;
+function frame(now) {
+  if (dead) return;
+  requestAnimationFrame(frame);
+  try { frameBody(now); } catch (err) { dead = true; console.error(err); fail3D('err', err); }
+}
+function frameBody(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000)); lastNow = now;
+  if (playing) { T += dt; if (T >= DUR[cur]) { T = DUR[cur]; playing = false; } dirty = true; }
+  if (tween) {
+    const u = clamp((now - tween.t0) / tween.dur, 0, 1), e = ease(u);
+    cam.t = lerp3(tween.a.t, tween.b.t, e); cam.r = lerp(tween.a.r, tween.b.r, e); cam.th = tween.a.th + tween.dth * e; cam.ph = lerp(tween.a.ph, tween.b.ph, e);
+    if (u >= 1) tween = null;
+    dirty = true;
+  }
+  if (cur === N - 1 && !ptrs.size && now > orbitHold && !tween && !RM) { cam.th += dt * 0.12; dirty = true; }
+  if (tapBox && now > tapUntil) { scene.remove(tapBox); tapBox.geometry.dispose(); tapBox = null; dirty = true; }
+  if (!dirty) return;
+  dirty = false;
+  apply(cur, T); updateTools(cur, T); fxApply(cur, T); setCamera(); updateHL();
+  renderer.render(scene, camera);
+  updateLabels();
+  progEl.style.transform = 'scaleX(' + (DUR[cur] ? clamp(T / DUR[cur], 0, 1) : 1).toFixed(3) + ')';
+}
+
+function init3D() {
+  if (!window.THREE) throw new Error('three.js yüklenemedi');
+  const cv = $('#cv');
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  ANISO = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(36, 1, 0.3, 500);
+  _pose = { pos: null, q: new THREE.Quaternion(), spin: 0 };
+  _qs = new THREE.Quaternion(); _qt = new THREE.Quaternion(); _ax = new THREE.Vector3(0, 1, 0); _axz = new THREE.Vector3(0, 0, 1);
+  _v = new THREE.Vector3(); _box = new THREE.Box3();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8f8b80, 0.82));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.72); sun.position.set(18, 40, 24); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.28); fill.position.set(-26, 16, -12); scene.add(fill);
+  const under = new THREE.DirectionalLight(0xffffff, 0.3); under.position.set(8, -30, 14); scene.add(under);
+  initLedMats();
+  buildScene();
+  buildTools();
+  computeDur();
+
+  const lead = document.createElement('canvas'); lead.id = 'lead'; lblLayer.appendChild(lead);
+  leadCtx = lead.getContext('2d');
+  const resize = () => {
+    const w = stageEl.clientWidth, h = stageEl.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    lead.width = Math.round(w * dpr); lead.height = Math.round(h * dpr); lead.style.width = w + 'px'; lead.style.height = h + 'px';
+    leadCtx.setTransform(dpr, 0, 0, dpr, 0, 0); leadCtx.strokeStyle = leadCol; leadCtx.fillStyle = leadCol; leadCtx.lineWidth = 1;
+    for (const L of labelEls) L.w = 0;
+    dirty = true;
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(resize); ro.observe(stageEl); } else addEventListener('resize', resize);
+  resize();
+  try { applyTheme(); } catch (err) { console.warn('tema okunamadı', err); }
+  if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); else if (mq.addListener) mq.addListener(applyTheme); }
+  const themeObs = new MutationObserver(applyTheme); themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+
+  let pinch0 = 0, mid0 = null, lastTap = 0;
+  cv.addEventListener('pointerdown', e => {
+    if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) { /* yok */ } }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button });
+    tween = null; orbitHold = performance.now() + 5000;
+    if (ptrs.size === 2) { const v = [...ptrs.values()]; pinch0 = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); mid0 = { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 }; }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 1) {
+      if (p.btn === 2 || e.shiftKey) pan(dx, dy);
+      else { cam.th -= dx * 0.0085; cam.ph = clamp(cam.ph - dy * 0.0085, 0.08, 2.75); }
+    } else if (ptrs.size === 2) {
+      const v = [...ptrs.values()], d = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
+      if (pinch0 > 0 && d > 0) cam.r = clamp(cam.r * pinch0 / d, 2.5, 150);
+      pinch0 = d;
+      const m = { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 };
+      if (mid0) pan(m.x - mid0.x, m.y - mid0.y);
+      mid0 = m;
+    }
+    orbitHold = performance.now() + 5000; dirty = true;
+  });
+  const endPtr = e => {
+    const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
+    if (p && e.type === 'pointerup' && ptrs.size === 0 && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 7 && performance.now() - p.t0 < 450) {
+      const now = performance.now();
+      if (now - lastTap < 320) { lastTap = 0; E.resetView(); } else { lastTap = now; tapAt(e.clientX, e.clientY); }
+    }
+  };
+  cv.addEventListener('pointerup', endPtr);
+  cv.addEventListener('pointercancel', endPtr);
+  cv.addEventListener('wheel', e => { e.preventDefault(); cam.r = clamp(cam.r * Math.exp(e.deltaY * 0.0012), 2.5, 150); tween = null; orbitHold = performance.now() + 5000; dirty = true; }, { passive: false });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  zoomBtn.addEventListener('click', () => focusPart(tapPart));
+
+  E = {
+    go(i, o) {
+      o = o || {};
+      const still = RM && !o.play;
+      T = still ? DUR[i] : 0; playing = !still;
+      setLabels(); setHL();
+      const b = camFromPreset(STEPS[i].cam);
+      if (o.initial || RM) { cam.t = b.t; cam.r = b.r; cam.th = b.th; cam.ph = b.ph; tween = null; } else startTween(b);
+      orbitHold = performance.now() + 2600; dirty = true;
+    },
+    replay() { T = 0; playing = true; dirty = true; },
+    resetView() { startTween(camFromPreset(STEPS[cur].cam)); },
+    underView() { startTween({ t: cam.t.slice(), r: Math.max(cam.r, 16), th: cam.th, ph: 2.35 }); orbitHold = performance.now() + 6000; },
+    allLabels(on) { showAll = on; setLabels(); dirty = true; }
+  };
+  requestAnimationFrame(t => { lastNow = t; frame(t); });
+}
+
+/* ---- başlat: three.js'i sırayla üç CDN'den dene, sonra 3B'yi kur ---- */
+const THREE_SRC = [
+  ['cdnjs', 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'],
+  ['jsdelivr', 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'],
+  ['unpkg', 'https://unpkg.com/three@0.128.0/build/three.min.js']
+];
+function loadThree(done) {
+  const failed = [];
+  const next = i => {
+    if (window.THREE) return done(null);
+    if (i >= THREE_SRC.length) return done(failed);
+    const s = document.createElement('script');
+    let over = false, tm = 0;
+    const fin = ok => {
+      if (over) return; over = true; clearTimeout(tm);
+      if (ok && window.THREE) return done(null);
+      failed.push(THREE_SRC[i][0]); if (s.parentNode) s.parentNode.removeChild(s); next(i + 1);
+    };
+    tm = setTimeout(() => fin(false), 15000);
+    s.onload = () => fin(true); s.onerror = () => fin(false);
+    s.src = THREE_SRC[i][1]; document.head.appendChild(s);
+  };
+  next(0);
+}
+function fail3D(kind, info) {
+  E = null;
+  const fb = $('#fallback'); if (!fb) return;
+  stageEl.classList.add('nogl');
+  fb.hidden = false; fb.textContent = '';
+  const p = document.createElement('p'); fb.appendChild(p);
+  if (kind === 'load') { p.textContent = '3D model yükleniyor…'; return; }
+  if (kind === 'net') p.textContent = '3D kütüphanesi (three.js) indirilemedi. Denenen adresler: ' + info.join(', ') + '. İnternet bağlantısını kontrol edip tekrar deneyin; adımları yine de okuyabilirsiniz.';
+  else if (kind === 'gl' || /webgl/i.test(String(info && info.message))) p.textContent = 'Bu tarayıcı WebGL açamadı, bu yüzden 3D çizilemiyor. Sayfayı Chrome, Edge, Safari ya da Firefox ile açmayı deneyin; adımları yine de okuyabilirsiniz.';
+  else p.textContent = '3D başlatılamadı. Hata: ' + String((info && info.message) || info).slice(0, 220) + ' — adımları yine de okuyabilirsiniz.';
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Tekrar dene';
+  b.addEventListener('click', () => { if (kind === 'net') boot3D(); else { try { location.reload(); } catch (e) { /* izin yok */ } } });
+  fb.appendChild(b);
+}
+function boot3D() {
+  fail3D('load');
+  loadThree(failed => {
+    if (failed) return fail3D('net', failed);
+    try { init3D(); }
+    catch (err) { console.error(err); return fail3D('err', err); }
+    $('#fallback').hidden = true; stageEl.classList.remove('nogl');
+    E.go(cur, { initial: true });
+  });
+}
+go(startIndex(), { initial: true });
+boot3D();
+
+}
+</script>
+</body>
+</html>
